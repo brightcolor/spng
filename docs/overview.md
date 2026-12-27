@@ -15,7 +15,7 @@ The hosts have two views, chosen with **Graphs** and **Compact** next to the chi
 with its state, name, place, median and loss, which keeps a list of a hundred hosts short on a phone; compact rows
 ask for no graph. A screen narrower than `OVERVIEW_COMPACT_BELOW_PX` (640, in `web/src/defaults.ts`) starts with
 Compact, a wider one with Graphs, and the browser remembers the choice. The view counts for hosts with a problem too;
-with Graphs they get a larger tile (since version @@VERSION@@).
+with Graphs they get a larger tile (since version 0.52.0).
 
 A host that is down says since when: `no answers since 27.12.26, 14:02 (3 h)`. When it was silent for the whole range,
 this sentence stands in place of the empty graph.

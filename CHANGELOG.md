@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.52.0 (2026-12-27)
+
+- Say since when a host is down, keep graphs readable and guide the setup of channels ([#175](https://github.com/brightcolor/spng/pull/175))
+
 ## 0.51.0 (2026-12-27)
 
 - Change the own password, log who changed what, move a host to another address and sort the settings ([#173](https://github.com/brightcolor/spng/pull/173))

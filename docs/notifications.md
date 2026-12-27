@@ -9,7 +9,7 @@ Discord, Microsoft Teams, Matrix, Gotify, Pushover, email (SMTP), generic webhoo
 
 Open **Alarms**, scroll to **Notifications** and choose **Add channel**. Choose the service: ntfy, Telegram, Email,
 Mattermost, Gotify or Webhook. Fill in its fields, press **Send test message** and then **Save channel**. The form builds
-the address from the fields, also when a password contains special characters (since version @@VERSION@@).
+the address from the fields, also when a password contains special characters (since version 0.52.0).
 
 For every other service choose **Other service** and paste its address. The form lists examples; the address formats of
 all services are in the [Shoutrrr documentation](https://nicholas-fedor.github.io/shoutrrr/).

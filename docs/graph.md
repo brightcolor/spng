@@ -22,7 +22,7 @@ of the toolbar.
 - **Top of the graph.** A few very slow answers do not flatten the rest. The slowest answers of the rounds are sorted, the
   one at `graph.top_percentile` counts, and the graph reaches `graph.top_factor_percent` of it. An answer above the graph
   gets a small triangle at the upper edge, and the legend names the slowest one. When no answer sticks out, the graph
-  ends just above the slowest one. The logarithmic scale always shows every answer. (Since version @@VERSION@@.)
+  ends just above the slowest one. The logarithmic scale always shows every answer. (Since version 0.52.0.)
 - **Logarithmic scale.** The switch **Logarithmic scale** spreads small latencies apart when a few values are far
   larger than the rest.
 
