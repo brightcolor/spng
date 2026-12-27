@@ -56,10 +56,25 @@ alarms that start (or end) within `notify.group_window_seconds` of the first one
 A single alarm waits for the window to pass before it is sent. Set `notify.group_window_seconds` to 0 to announce
 every alarm at once.
 
+## Networks no message goes to
+
+A channel is an address the server connects to, so it could be used to reach services next to the server. The setting
+`notify.denied_networks` lists the networks no message is sent into. The default is this machine itself (loopback),
+link-local addresses, multicast and broadcast. The rule applies to the address in the channel, to what its name resolves to at the
+moment of sending, and to every redirect.
+
+Messages into a private network such as `192.168.0.0/16` stay allowed. When a messaging service runs on the same
+machine, use the address of the machine in its network, or take the loopback networks out of `notify.denied_networks`.
+
+!!! note "Update to version @@VERSION@@"
+    Channels that point to `localhost` or `127.0.0.1` worked before this version. They are refused now with a message
+    that names the setting.
+
 ## Failed messages
 
-Each channel shows the result of its latest message: when it was delivered, or when it failed and why. The text of a
-failure never contains the secret parts of the address.
+Each channel shows the result of its latest message: when it was delivered, or when it failed and why. The reason is a
+plain sentence with the next step; **Details** shows the answer of the service word for word. Neither contains
+the secret parts of the address.
 
 A message that does not reach its channel is not lost. Every message is written to the database before its first
 attempt and removed after its delivery:
@@ -94,6 +109,7 @@ without waiting in the database.
 | `notify.send_timeout_seconds` | 15 | How long one attempt may take. |
 | `notify.retries` | 2 | How many more times a failed message is tried. 0 tries once. |
 | `notify.retry_wait_seconds` | 5 | Wait before the next try. |
+| `notify.denied_networks` | loopback, link-local, multicast, broadcast | Networks no message is sent into. |
 | `notify.group_window_seconds` | 10 | How long alarms are collected before they are announced. 0 announces each at once. |
 | `notify.group_threshold` | 3 | Up to this many alarms of one kind are sent one by one; more become a summary. |
 | `notify.group_list_max` | 10 | How many hosts a summary names. |
@@ -116,4 +132,4 @@ All paths need a signed-in session.
 | `POST /api/v1/notification-channels` | Create: `{"name": "Phone", "url": "ntfy://ntfy.sh/topic"}`. Optional: `enabled`, `sendEnded`. |
 | `PATCH /api/v1/notification-channels/{id}` | Change the fields you send. Without `url` the saved address stays. |
 | `DELETE /api/v1/notification-channels/{id}` | Delete a channel. |
-| `POST /api/v1/notification-tests` | Send a test message to `{"id": 3}` or to `{"url": "..."}`. Answers `{"ok": true, "message": "...", "hint": "..."}`. |
+| `POST /api/v1/notification-tests` | Send a test message to `{"id": 3}` or to `{"url": "..."}`. Answers `{"ok": true, "message": "...", "hint": "..."}`, after a failure also `detail` with the answer of the service. |

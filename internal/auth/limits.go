@@ -118,10 +118,11 @@ func (s *Service) CheckAddress(ip netip.Addr) error {
 		"Wait for that time and check the user name and password. An administrator can change the limit in the setting auth.max_failures_per_address.")
 }
 
-// RecordFailure counts a failed sign-in or setup code of an address.
-func (s *Service) RecordFailure(ip netip.Addr) {
+// RecordFailure counts a failed sign-in or setup code of an address. It reports whether this failure reached the
+// limit, so that the address is blocked from now on.
+func (s *Service) RecordFailure(ip netip.Addr) bool {
 	if !ip.IsValid() {
-		return
+		return false
 	}
 	window := s.values().Duration("auth.address_window_minutes")
 	now := s.now()
@@ -138,4 +139,5 @@ func (s *Service) RecordFailure(ip netip.Addr) {
 		s.failures.lastSweep = now
 	}
 	s.failures.seen[key] = append(s.failures.recent(key, now.Add(-window)), now)
+	return len(s.failures.seen[key]) == s.values().Int("auth.max_failures_per_address")
 }

@@ -64,7 +64,7 @@ func TestPathSourceAddressIsChecked(t *testing.T) {
 	h := newHarness(t)
 	h.setup()
 	resp, out := h.call("POST", "/api/v1/paths", map[string]any{"name": "Bad", "sourceAddress": "eth0"})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), `"eth0" is not an IP address`) {
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), `"eth0" is not an IP address`) {
 		t.Errorf("bad source = %d %v", resp.StatusCode, out)
 	}
 	resp, out = h.call("POST", "/api/v1/paths", map[string]any{"name": "server", "sourceAddress": ""})
@@ -124,7 +124,7 @@ func TestPathTestMeasuresFromTheSourceAddress(t *testing.T) {
 		t.Errorf("second test = %+v, want the address of the setting", calls[1])
 	}
 	resp, out = h.call("POST", "/api/v1/paths/test", map[string]any{"sourceAddress": "eth0"})
-	if resp.StatusCode != 400 {
+	if resp.StatusCode != 422 {
 		t.Errorf("bad source = %d %v", resp.StatusCode, out)
 	}
 }

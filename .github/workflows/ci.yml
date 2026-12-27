@@ -74,6 +74,8 @@ jobs:
         with:
           node-version: 22
       - run: npm --prefix web ci
+      - name: Known security problems of the packages
+        run: npm --prefix web audit --audit-level=high
       - run: npm --prefix web run lint
       - name: Test with coverage
         run: |

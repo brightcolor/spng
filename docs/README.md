@@ -6,6 +6,7 @@ known from SmokePing. Start with [installing](install.md).
 | Topic | Contents |
 |---|---|
 | [Installing](install.md) | Docker, service install, first start, configuration, sizing |
+| [Account and activity log](accounts.md) | Changing or resetting the password, who changed what |
 | [Two-step sign-in](two-step-sign-in.md) | Codes from an authenticator app, recovery codes, reset by the operator |
 | [Copies of the database](backup.md) | Daily copies, a copy on demand, going back to a copy |
 | [The smoke graph](graph.md) | Reading the graph, zoom, compare, export |

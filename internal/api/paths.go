@@ -242,9 +242,11 @@ func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User)
 			return
 		}
 		made, _ = s.Store.GetPath(r.Context(), made.ID)
+		note(r, made.Name, "satellite")
 		writeJSON(w, http.StatusCreated, map[string]any{"path": pathView{Path: made}, "token": token, "setup": s.setupFor(r, token)})
 		return
 	}
+	note(r, made.Name, made.SourceAddress)
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"path": viewPath(made, 0)})
 }
@@ -402,6 +404,7 @@ func (s *server) createPathGroup(w http.ResponseWriter, r *http.Request, _ auth.
 		writeError(w, r, err)
 		return
 	}
+	note(r, made.Name, "")
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"group": made})
 }

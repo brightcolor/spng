@@ -31,6 +31,10 @@ type Setting struct {
 	rule    func(value string) *ruleError
 }
 
+// deniedByDefault are the networks that neither checks nor notifications reach unless an administrator allows it:
+// this machine, link-local addresses with the metadata service of cloud servers, and addresses many machines answer.
+const deniedByDefault = "0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255/32, ::/128, ::1/128, fe80::/10, ff00::/8"
+
 func bound(v float64) *float64 { return &v }
 
 // Registry returns every setting with its default. The order is stable and used by the interface.
@@ -132,11 +136,11 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "status.degraded_loss_percent", Default: "5", Kind: KindInt, Min: bound(1), Max: bound(100),
-			Help: "Packet loss in percent over the newest rounds from which a host counts as degraded.",
+			Help: "Packet loss in percent over the newest rounds from which a host counts as degraded. It cannot be above status.down_loss_percent.",
 		},
 		{
 			Key: "status.down_loss_percent", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(100),
-			Help: "Packet loss in percent over the newest rounds from which a host counts as down. When it is not above the degraded limit, every loss from here on counts as down.",
+			Help: "Packet loss in percent over the newest rounds from which a host counts as down. It cannot be below status.degraded_loss_percent; when both are equal, every loss from here on counts as down.",
 		},
 		{
 			Key: "status.slow_median_ms", Default: "0", Kind: KindInt, Unit: "ms", Min: bound(0), Max: bound(600000),
@@ -387,6 +391,10 @@ func baseRegistry() []Setting {
 			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http, dns, imap, jmap, pop3, smtp, ftp, ssh, sftp, redis, postgres, mysql, ldap, ntp, tls or socket. Empty makes new rules apply to every kind of check.",
 		},
 		{
+			Key: "alerts.median_without_answers", Default: "covered", Kind: KindString, Options: []string{"covered", "raise", "quiet"},
+			Help: "What a rule for the latency (median) does with a round nothing answered. covered lets it wait when a rule for loss watches the same check and reports the outage, so that one outage is one alarm; without such a rule the latency rule starts its alarm. raise always counts such a round as above the limit. quiet never does.",
+		},
+		{
 			Key: "alerts.max_rounds", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(1000),
 			Help: "The highest number of rounds in a row an alert rule may ask for.",
 		},
@@ -511,6 +519,10 @@ func baseRegistry() []Setting {
 			Help: "How long to wait before a failed notification is tried again.",
 		},
 		{
+			Key: "notify.denied_networks", Default: deniedByDefault, Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
+			Help: "Networks no notification is sent into, as CIDR list. The default keeps channels away from this machine itself (loopback) and from link-local addresses such as the metadata service of a cloud server. Remove 127.0.0.0/8 when your mail server or webhook runs on this machine. Private networks such as 192.168.0.0/16 are allowed.",
+		},
+		{
 			Key: "notify.group_window_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(600),
 			Help: "Alarms that start or end within this many seconds of the first one are collected and announced together, so that a failing router does not send hundreds of messages. A single alarm waits this long before it is announced. 0 announces every alarm at once.",
 		},
@@ -627,8 +639,8 @@ func baseRegistry() []Setting {
 			Help: "Networks that may be monitored, as CIDR list. Empty allows every network that target.denied_networks does not refuse.",
 		},
 		{
-			Key: "target.denied_networks", Default: "0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, ::/128, ::1/128, fe80::/10", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
-			Help: "Networks that are never monitored, as CIDR list, even when target.allowed_networks contains them. The default keeps checks away from this machine itself (loopback) and from link-local addresses such as the metadata service of a cloud server (169.254.169.254).",
+			Key: "target.denied_networks", Default: deniedByDefault, Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
+			Help: "Networks that are never monitored, as CIDR list, even when target.allowed_networks contains them. The default keeps checks away from this machine itself (loopback) and from link-local addresses such as the metadata service of a cloud server (169.254.169.254). Multicast and broadcast addresses are refused too, because many machines answer them at once.",
 		},
 		{
 			Key: "target.max_packets_per_second", Default: "100", Kind: KindInt, Min: bound(0), Max: bound(100000),
@@ -751,8 +763,20 @@ func baseRegistry() []Setting {
 			Help: "Most test rounds, traces, port searches, uplink tests and test notifications one account may start per minute. They send traffic at once, so the limit keeps a stolen session from using this machine against others. 0 switches the limit off.",
 		},
 		{
+			Key: "audit.keep_days", Default: "365", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(3650),
+			Help: "How long the activity log keeps who signed in and who changed what.",
+		},
+		{
+			Key: "audit.max_entries", Default: "20000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
+			Help: "The most entries the activity log keeps. The oldest go first, so that a flood of failed sign-ins cannot fill the disk.",
+		},
+		{
+			Key: "audit.page_size", Default: "50", Kind: KindInt, Min: bound(5), Max: bound(500),
+			Help: "How many entries of the activity log the interface and the API show at once.",
+		},
+		{
 			Key: "session.cookie_name", Default: "spng_session", Kind: KindString, rule: ruleCookieName,
-			Help: "Name of the session cookie.",
+			Help: "Name of the session cookie, up to 64 letters, digits, underscores and hyphens. A change signs everyone out at once, you included.",
 		},
 		{
 			Key: "ui.default_language", Default: "en", Kind: KindString, Options: []string{"en"},

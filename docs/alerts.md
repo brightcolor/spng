@@ -30,7 +30,11 @@ update and do not fire on new TCP, HTTP or DNS checks of the same host. New rule
 "It looks at HTTP checks only." The message of an alarm names the check for every kind except ping: `Loss on
 "router / HTTPS /health" is 100 %.`
 
-A round in which no ping was answered counts as above the limit for the **median** and never as below it. Rounds that
+A round in which nothing answered has no median. What a rule for the **median** makes of it is the setting
+`alerts.median_without_answers`. The default `covered` lets the rule wait when a rule for packet loss watches the same check
+and reports the outage, so one outage is one alarm; without such a rule the round counts as above the limit. `raise`
+always counts it as above the limit, `quiet` never. Such a round never counts as below the limit. (Before version
+@@VERSION@@ it always counted as above.) Rounds that
 were not measured at all (the machine slept, the server was stopped) are gaps and do not count either way.
 
 ## What happens to alarms
@@ -49,6 +53,7 @@ were not measured at all (the machine slept, the server was stopped) are gaps an
 | `alerts.default_raise_rounds` | 3 | Rounds to start, preset for new rules. |
 | `alerts.default_clear_rounds` | 3 | Rounds to end, preset for new rules. |
 | `alerts.default_check_kind` | empty | The kind of check new rules apply to (`icmp`, `tcp`, `http`, `dns`); empty means every kind. |
+| `alerts.median_without_answers` | `covered` | What a rule for the median does with a round nothing answered: `covered`, `raise` or `quiet`. |
 | `alerts.max_rounds` | 100 | The most rounds in a row a rule may ask for. |
 | `alerts.history_days` | 90 | How long the history is kept. |
 | `alerts.history_page_size` | 100 | How many history entries the page and the API show. |

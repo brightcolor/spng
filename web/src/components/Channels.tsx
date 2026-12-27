@@ -7,6 +7,7 @@ import { Icon } from './Icon'
 import { Button, cn } from '../ui/Button'
 import { Empty, Switch } from '../ui/Controls'
 import { Dialog } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { confirmAction, inputClass } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
 import { SectionTitle } from '../ui/Page'
@@ -26,8 +27,14 @@ function Status({ c }: { c: Channel }) {
   return <span class="text-bad">{t('Failed {time}: {reason}', { time: when(c.lastAt), reason: c.lastError })}</span>
 }
 
+/** What a service answered word for word, for whoever has to look deeper. */
+function Raw({ text }: { text?: string }) {
+  if (!text) return null
+  return <Disclosure title={t('Details')} class="text-foreground"><p class="break-words pb-1 font-mono text-xs text-muted-foreground">{text}</p></Disclosure>
+}
+
 function TestNote({ r }: { r: TestResult }) {
-  return <div role="status" class={cn('mt-1 text-xs', r.ok ? 'text-ok' : 'text-bad')}>{r.message} {r.hint}</div>
+  return <div role="status" class={cn('mt-1 text-xs', r.ok ? 'text-ok' : 'text-bad')}>{r.message} {r.hint}<Raw text={r.detail} /></div>
 }
 
 function ChannelForm({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () => void; onSaved: () => void }) {
@@ -99,6 +106,7 @@ function ChannelForm({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () 
         {result && (
           <div class={cn('rounded-lg border px-3 py-2 text-[13px]', result.ok ? 'border-ok/25 bg-ok-soft' : 'border-bad/25 bg-bad-soft text-bad')} role={result.ok ? 'status' : 'alert'}>
             <strong class="font-medium">{result.message}</strong>{result.hint && <span> {result.hint}</span>}
+            <Raw text={result.detail} />
           </div>
         )}
         <div class="sticky -bottom-4 -mx-5 flex flex-wrap justify-end gap-2 border-t bg-card px-5 py-3">
@@ -173,6 +181,7 @@ export function Channels() {
                       <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{c.scheme}</code>
                     </p>
                     <p class="mt-1 text-xs"><Status c={c} /></p>
+                    {c.lastOk === false && <Raw text={c.lastErrorDetail} />}
                     {(c.waiting ?? 0) > 0 && (
                       <p class="mt-1 flex items-center gap-1.5 text-xs text-warn" role="status">
                         <Icon name="clock" class="size-3.5 shrink-0" />

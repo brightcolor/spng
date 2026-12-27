@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/brightcolor/spng/internal/agent"
 	"github.com/brightcolor/spng/internal/agenthub"
 	"github.com/brightcolor/spng/internal/alerts"
 	"github.com/brightcolor/spng/internal/api"
@@ -110,6 +111,10 @@ func serviceStopWait(configFile string) time.Duration {
 	return v.Duration("server.shutdown_timeout_seconds") + v.Duration("notify.shutdown_wait_seconds") + 5*time.Second
 }
 
+// otherEnv lists the variables with the prefix SPNG_ that are no settings: the path of the configuration file and the
+// variables of a satellite, which share a container image with the server.
+func otherEnv() []string { return append(agent.EnvNames(), "SPNG_CONFIG") }
+
 func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -121,6 +126,9 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	defer st.Close()
 	for _, p := range mgr.Problems() {
 		slog.Warn(p)
+	}
+	for _, remark := range config.UnknownEnv(os.Environ(), otherEnv()...) {
+		slog.Warn(remark)
 	}
 
 	vals := mgr.Current()
@@ -139,7 +147,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	sched.SetSecrets(sealer)
 	authSvc.SetSealer(sealer)
 	sched.SetVersion(version)
-	notifier := notify.New(st, notify.Shoutrrr{}, sealer, vals, time.Now)
+	notifier := notify.New(st, notify.Shoutrrr{Denied: func() []string { return mgr.Current().List("notify.denied_networks") }}, sealer, vals, time.Now)
 	tracer := trace.NewService(st, trace.NewRaw(), vals, time.Now)
 	defer tracer.Close()
 	notifier.SetPaths(tracer)
@@ -334,7 +342,52 @@ func totpReset(ctx context.Context, args []string, out io.Writer) int {
 		fmt.Fprintln(out, "Two-step sign-in could not be turned off:", err)
 		return 1
 	}
+	auditCommand(ctx, st, "totp_reset", fs.Arg(0))
 	fmt.Fprintf(out, "Two-step sign-in is off for %q. The account signs in with its password now and can set up an authenticator app again.\n", fs.Arg(0))
+	return 0
+}
+
+// auditCommand writes a change made by a command on the server to the activity log. A failure stays without effect on
+// the command, whose change is done.
+func auditCommand(ctx context.Context, st *store.Store, action, account string) {
+	if err := st.AddAudit(ctx, store.AuditEvent{At: time.Now(), Action: action, User: "operator", Subject: account}); err != nil {
+		slog.Warn("The activity log could not be written.", "problem", err.Error())
+	}
+}
+
+// passwordReset gives one account a new random password, when its password is lost.
+func passwordReset(ctx context.Context, args []string, out io.Writer) int {
+	fs := flag.NewFlagSet("password-reset", flag.ContinueOnError)
+	fs.SetOutput(out)
+	configFile := configFlag(fs)
+	fs.Usage = func() {
+		fmt.Fprintln(out, "Usage: spng password-reset [-config file] <user name>")
+		fmt.Fprintln(out, "Sets a new random password, unlocks the account and signs it out everywhere.")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(out, "Name exactly one account, for example: spng password-reset admin")
+		return 2
+	}
+	if err := asDataOwner(*configFile); err != nil {
+		return fail(out, err)
+	}
+	st, mgr, err := boot(ctx, *configFile)
+	if err != nil {
+		return fail(out, err)
+	}
+	defer st.Close()
+	password, err := auth.New(st, mgr.Current(), time.Now).ResetPassword(ctx, fs.Arg(0))
+	if err != nil {
+		fmt.Fprintln(out, "The password could not be reset:", err)
+		return 1
+	}
+	auditCommand(ctx, st, "password_reset", fs.Arg(0))
+	fmt.Fprintf(out, "The new password of %q is: %s\n", fs.Arg(0), password)
+	fmt.Fprintln(out, "Sign in with it and choose an own one on the page Account. Every session of the account has ended. Two-step sign-in stays as it was.")
 	return 0
 }
 

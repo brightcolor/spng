@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { AddressChange } from '../api'
 import { draw, readPalette, type Plot } from '../graph/draw'
 import { downloadCanvas, renderImage } from '../graph/export'
 import { fmtLoss, fmtMs, imageFileName, legendRows, lossLegend, probeText, type Probe } from '../graph/legend'
@@ -20,6 +21,8 @@ interface Props {
   probe?: Probe
   logScale?: boolean
   showSmoke?: boolean
+  /** Moments the host moved to another address; the graph marks them with a dashed line. */
+  moves?: AddressChange[]
   /** A small graph for a card: no axes, legend, tools or pointer handling. */
   compact?: boolean
   /** What a compact graph says when it has no points. */
@@ -42,7 +45,7 @@ interface Props {
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString()
 
-export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, compact, loading, onZoom, onZoomBy, onPan, onReset, height, empty, toolbar }: Props) {
+export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, moves, compact, loading, onZoom, onZoomBy, onPan, onReset, height, empty, toolbar }: Props) {
   const [hover, setHover] = useState(-1)
   const [table, setTable] = useState(false)
   const gc = useGraphCanvas({
@@ -59,9 +62,9 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     if (!c || !ctx) return
     plot.current = draw(ctx, points, {
       width: size.w, height: size.h, dpr: gc.fit(c), from, to, stepMs: stepSeconds * 1000, lossSteps,
-      palette: readPalette(c), logScale, showSmoke, compact,
+      palette: readPalette(c), logScale, showSmoke, compact, marks: moves?.map((m) => Date.parse(m.at)),
     })
-  }, [points, from, to, stepSeconds, lossSteps, size, theme, logScale, showSmoke, compact])
+  }, [points, from, to, stepSeconds, lossSteps, size, theme, logScale, showSmoke, compact, moves?.map((m) => m.at).join()])
 
   useEffect(() => {
     const p = hover >= 0 ? points[hover] : undefined
@@ -80,7 +83,7 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     const c = canvas.current
     if (!c) return
     const image = renderImage(points, {
-      from, to, stepMs: stepSeconds * 1000, lossSteps, palette: readPalette(c), logScale, showSmoke,
+      from, to, stepMs: stepSeconds * 1000, lossSteps, palette: readPalette(c), logScale, showSmoke, marks: moves?.map((m) => Date.parse(m.at)),
     }, { title, rangeText, rows, probe: probeText(probe, t), lossLegend: lossKey })
     downloadCanvas(image, imageFileName(title, from, to))
   }

@@ -193,7 +193,7 @@ func TestRetriesFollowTheSettingAndFailureIsRecordedWithoutSecrets(t *testing.T)
 	if list[0].LastOK == nil || *list[0].LastOK {
 		t.Fatalf("the failure must be recorded: %+v", list[0])
 	}
-	if strings.Contains(list[0].LastError, "SECRETTOKEN") || !strings.Contains(list[0].LastError, "telegram") || !strings.Contains(list[0].LastError, "connection refused") {
+	if strings.Contains(list[0].LastError, "SECRETTOKEN") || !strings.Contains(list[0].LastError, "telegram") || !strings.Contains(list[0].LastErrorDetail, "connection refused") || strings.Contains(list[0].LastErrorDetail, "SECRETTOKEN") {
 		t.Errorf("last error = %q, want the service and the cause but no secret", list[0].LastError)
 	}
 }
@@ -214,7 +214,7 @@ func TestTestReportsAFailureInPlainWords(t *testing.T) {
 	f := newFixture(t, nil)
 	f.fs.failures["telegram://123456:SECRETTOKEN@telegram?chats=1"] = 1
 	res, err := f.svc.Test(context.Background(), 0, "telegram://123456:SECRETTOKEN@telegram?chats=1")
-	if err != nil || res.OK || strings.Contains(res.Message, "SECRETTOKEN") || res.Hint == "" {
+	if err != nil || res.OK || strings.Contains(res.Message, "SECRETTOKEN") || res.Detail == "" {
 		t.Errorf("res = %+v, err = %v", res, err)
 	}
 }
@@ -270,14 +270,14 @@ func TestRunDeliversQueuedEventsUntilStopped(t *testing.T) {
 	}
 }
 
-func TestRedactAndFailure(t *testing.T) {
+func TestRedactAndExplain(t *testing.T) {
 	raw := "telegram://123456:SECRETTOKEN@telegram?chats=987654321&parse=md"
 	got := Redact("Post https://api.telegram.org/bot123456:SECRETTOKEN/send chat=987654321 port 587 md", raw)
 	if strings.Contains(got, "SECRETTOKEN") || strings.Contains(got, "987654321") || !strings.Contains(got, "587") || !strings.Contains(got, " md") {
 		t.Errorf("Redact = %q: secrets must go, short harmless words stay", got)
 	}
-	if msg := Failure("generic+https://hook.example.org/abcdefgh", errors.New("status 500 from /abcdefgh.")); strings.Contains(msg, "abcdefgh") || !strings.HasPrefix(msg, "The message could not be delivered to generic:") {
-		t.Errorf("Failure = %q", msg)
+	if msg := Explain("generic+https://hook.example.org/abcdefgh", errors.New("status 500 from /abcdefgh.")); strings.Contains(msg, "abcdefgh") || !strings.HasPrefix(msg, "generic has a problem of its own (status 500)") {
+		t.Errorf("Explain = %q", msg)
 	}
 }
 

@@ -9,7 +9,8 @@ import (
 	"github.com/brightcolor/spng/internal/apperr"
 )
 
-// statusByCode maps the stable error codes to HTTP statuses. Codes that are not listed answer 422.
+// statusByCode maps the stable error codes to HTTP statuses. Codes that are not listed answer 422: the request was
+// understood, and a value in it is not allowed. 400 means that the request itself cannot be read.
 var statusByCode = map[string]int{
 	"not_found":              http.StatusNotFound,
 	"setup_closed":           http.StatusNotFound,
@@ -45,23 +46,10 @@ var statusByCode = map[string]int{
 	"too_many_tests":         http.StatusTooManyRequests,
 	"bad_setup_code":         http.StatusForbidden,
 	"network_not_allowed":    http.StatusForbidden,
+	"wrong_type":             http.StatusBadRequest,
+	"unknown_field":          http.StatusBadRequest,
+	"duplicate_check":        http.StatusConflict,
 	"invalid_json":           http.StatusBadRequest,
-	"invalid_port":           http.StatusBadRequest,
-	"invalid_check":          http.StatusBadRequest,
-	"invalid_dns_name":       http.StatusBadRequest,
-	"invalid_header":         http.StatusBadRequest,
-	"header_value_missing":   http.StatusBadRequest,
-	"password_missing":       http.StatusBadRequest,
-	"password_unreadable":    http.StatusBadRequest,
-	"unknown_check_kind":     http.StatusBadRequest,
-	"body_needs_method":      http.StatusBadRequest,
-	"invalid_body":           http.StatusBadRequest,
-	"body_type_needs_body":   http.StatusBadRequest,
-	"http2_needs_tls":        http.StatusBadRequest,
-	"invalid_pattern":        http.StatusBadRequest,
-	"copy_kind_mismatch":     http.StatusBadRequest,
-	"invalid_source_address": http.StatusBadRequest,
-	"invalid_path_kind":      http.StatusBadRequest,
 	"path_not_found":         http.StatusNotFound,
 	"agent_unauthorized":     http.StatusUnauthorized,
 	"agents_disabled":        http.StatusServiceUnavailable,
@@ -72,8 +60,6 @@ var statusByCode = map[string]int{
 	"path_builtin":           http.StatusConflict,
 	"path_check_readonly":    http.StatusConflict,
 	"check_inherited":        http.StatusConflict,
-	"invalid_selection":      http.StatusBadRequest,
-	"invalid_index":          http.StatusBadRequest,
 	"request_too_large":      http.StatusRequestEntityTooLarge,
 	"unsupported_media_type": http.StatusUnsupportedMediaType,
 	"method_not_allowed":     http.StatusMethodNotAllowed,

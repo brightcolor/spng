@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] Exactly one label: `major`, `minor` or `patch` (without one, `patch` applies)
-- [ ] `VERSION` and tags are unchanged; text that names a version uses `@@VERSION@@`
+- [ ] `VERSION` and tags are unchanged; a version in `README.md` or `docs/` is written `@@VERSION@@` (CI fills it in there and nowhere else)
 - [ ] `go vet ./...` and `go test ./... -race` pass; for changes in `web/` also `npm --prefix web test`
 - [ ] Documentation in `docs/` is updated where behavior changed
 - [ ] Every commit is signed off (`git commit -s`)

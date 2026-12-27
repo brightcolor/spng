@@ -94,6 +94,7 @@ The view is part of the address, so it can be bookmarked and shared:
 
 ## API
 
-`GET /api/v1/targets/{id}/series` also returns `probe` with `kind`, `count` (pings per round) and `stepSeconds`, and
+`GET /api/v1/targets/{id}/series` returns `addressChanges` (`at`, `from`, `to`) for every time the host moved to another
+address in the range, and also returns `probe` with `kind`, `count` (pings per round) and `stepSeconds`, and
 `bucketSeconds` is the real distance between points, also when the server merged points to fit `max_points`.
 `GET /api/v1/series?checks=4,7,9` answers the points of several checks at once; the cards of the overview use it.

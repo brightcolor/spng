@@ -49,6 +49,7 @@ func (s *server) restoreTarget(w http.ResponseWriter, r *http.Request, _ auth.Us
 		writeError(w, r, err)
 		return
 	}
+	note(r, t.Name, "")
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"target": t})
 }
@@ -79,6 +80,7 @@ func (s *server) restoreCheck(w http.ResponseWriter, r *http.Request, _ auth.Use
 		writeError(w, r, err)
 		return
 	}
+	note(r, "", config.CheckLabel(c.Kind, c.Settings, address))
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"check": s.view(r.Context(), c, address)})
 }

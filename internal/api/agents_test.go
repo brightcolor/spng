@@ -109,7 +109,7 @@ func TestCreatingAnAgentPathShowsTheTokenOnce(t *testing.T) {
 func TestAnAgentPathTakesNoSourceAddress(t *testing.T) {
 	h := newAgentHarness(t)
 	resp, out := h.call("POST", "/api/v1/paths", map[string]any{"name": "Office", "kind": "agent", "sourceAddress": "192.0.2.10"})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "satellite") {
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "satellite") {
 		t.Errorf("create = %d %v, want a readable refusal", resp.StatusCode, out)
 	}
 }

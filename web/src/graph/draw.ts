@@ -24,6 +24,8 @@ export interface DrawOptions {
   logScale?: boolean
   /** Draw the smoke bands; the default is true. */
   showSmoke?: boolean
+  /** Moments worth a dashed line, such as a new address of the host (ms). */
+  marks?: number[]
   /** A small graph without axes and labels, as on the card of a check. */
   compact?: boolean
 }
@@ -271,6 +273,20 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
         ctx.fill()
       })
     }
+  }
+  if (o.marks?.length) {
+    ctx.strokeStyle = pal.text
+    ctx.lineWidth = 1
+    ctx.setLineDash([4, 3])
+    for (const ms of o.marks) {
+      if (ms < o.from || ms > o.to) continue
+      const x = Math.round(((ms - o.from) / span) * plotW) + 0.5
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, plotH)
+      ctx.stroke()
+    }
+    ctx.setLineDash([])
   }
   ctx.restore()
   return { left: MARGIN.left, top: MARGIN.top, width: plotW, height: plotH, from: o.from, to: o.to, yOf, palette: pal }

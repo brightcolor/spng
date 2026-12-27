@@ -50,6 +50,7 @@ nav:
   - Overview: README.md
   - Get started:
       - Installing: install.md
+      - Account and activity log: accounts.md
       - Two-step sign-in: two-step-sign-in.md
       - Copies of the database: backup.md
   - Measure:

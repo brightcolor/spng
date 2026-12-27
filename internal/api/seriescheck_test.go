@@ -79,7 +79,7 @@ func TestSeriesRejectsANonNumber(t *testing.T) {
 	host, _, _ := twoChecks(t, h)
 	resp, out := h.call("GET", "/api/v1/targets/"+itoa(host)+"/series?check=abc", nil)
 	e, _ := out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "invalid_check" || !strings.Contains(errMessage(out), "Pass the number of a check of this host.") {
+	if resp.StatusCode != 422 || e["code"] != "invalid_check" || !strings.Contains(errMessage(out), "Pass the number of a check of this host.") {
 		t.Errorf("%d %v, want 400 invalid_check with its hint", resp.StatusCode, out)
 	}
 }

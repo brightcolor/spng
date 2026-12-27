@@ -48,7 +48,7 @@ func TestPatchTargetIndexPlacesTheItem(t *testing.T) {
 	}
 
 	resp, out = h.call("PATCH", "/api/v1/targets/"+itoa(ids["Depot"]), map[string]any{"index": -2})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "below 0") {
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "below 0") {
 		t.Errorf("negative index = %d %q", resp.StatusCode, errMessage(out))
 	}
 }

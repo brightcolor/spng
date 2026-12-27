@@ -81,6 +81,25 @@ paths:
       responses:
         "2XX": {description: Done}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/account/password:
+    post:
+      operationId: changePassword
+      tags: [Account]
+      summary: "Change the own password"
+      description: "Asks for the current password, and for a code when two-step sign-in is on. Every other session of the account ends."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, newPassword]
+              properties:
+                password: {type: string, description: "The current password"}
+                code: {type: string, description: "A code of the authenticator app or a recovery code, when two-step sign-in is on"}
+                newPassword: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/account/totp:
     get:
       operationId: twoFactorState
@@ -201,6 +220,7 @@ paths:
               type: object
               properties:
                 name: {type: string}
+                address: {type: string, description: "Move a host to another address. Its checks and measurements stay, and the graph marks the moment"}
                 parentId: {type: integer}
                 index: {type: integer}
                 selection: {type: object}
@@ -316,7 +336,7 @@ paths:
         - {name: max_points, in: query, schema: {type: integer}}
         - {name: check, in: query, schema: {type: integer}}
       responses:
-        "2XX": {description: Done}
+        "2XX": {description: "targetId, checkId, bucketSeconds, points, and addressChanges (at, from, to) for every time the host moved to another address in the range"}
         default: {$ref: "#/components/responses/Error"}
   /api/v1/series:
     get:
@@ -541,6 +561,17 @@ paths:
         - {name: key, in: path, required: true, schema: {type: string}}
       responses:
         "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/audit:
+    get:
+      operationId: listAudit
+      tags: [Settings]
+      summary: "The activity log: who signed in and who changed what, newest first"
+      parameters:
+        - {name: limit, in: query, description: "At most the setting audit.page_size", schema: {type: integer}}
+        - {name: before, in: query, description: "The id of the last entry you have, to continue after it", schema: {type: integer}}
+      responses:
+        "2XX": {description: "events (id, at, action, title, user, client, subject, detail) and more"}
         default: {$ref: "#/components/responses/Error"}
   /api/v1/alerts:
     get:

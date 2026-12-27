@@ -12,7 +12,7 @@ Two-step sign-in is optional and set per account.
 
 ## Turning it on
 
-1. Open the account menu at the bottom of the sidebar and choose **Account and two-step sign-in** (or search for it
+1. Open the account menu at the bottom of the sidebar and choose **Account** (or search for it
    with Ctrl K).
 2. Choose **Set up authenticator app** and confirm your password.
 3. Scan the QR code with the app. If the camera is not at hand, open **Cannot scan? Type the key instead** and type
@@ -48,7 +48,8 @@ spng totp-reset admin
 docker exec <container> spng totp-reset admin
 ```
 
-The account then signs in with its password and can set up an app again.
+The account then signs in with its password and can set up an app again. For a lost password see
+[accounts](accounts.md#lost-password).
 
 ## Protection against guessing
 

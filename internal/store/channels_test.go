@@ -22,7 +22,7 @@ func TestChannelsKeepTheirValuesAndTheResultOfTheLastDelivery(t *testing.T) {
 		t.Errorf("created %+v", c)
 	}
 	when := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	if err := st.RecordDelivery(ctx, c.ID, when, false, "refused"); err != nil {
+	if err := st.RecordDelivery(ctx, c.ID, when, false, "refused", "dial tcp: refused"); err != nil {
 		t.Fatal(err)
 	}
 	c.Name, c.Enabled = "Mobile", false
@@ -30,7 +30,7 @@ func TestChannelsKeepTheirValuesAndTheResultOfTheLastDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := st.GetChannel(ctx, c.ID)
-	if got.Name != "Mobile" || got.Enabled || got.LastOK == nil || *got.LastOK || got.LastError != "refused" || !got.LastAt.Equal(when) {
+	if got.Name != "Mobile" || got.Enabled || got.LastOK == nil || *got.LastOK || got.LastError != "refused" || got.LastErrorDetail != "dial tcp: refused" || !got.LastAt.Equal(when) {
 		t.Errorf("after update %+v, want new values and the old delivery result", got)
 	}
 	if err := st.DeleteChannel(ctx, c.ID); err != nil {

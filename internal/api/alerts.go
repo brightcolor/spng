@@ -216,6 +216,7 @@ func (s *server) createAlertRule(w http.ResponseWriter, r *http.Request, _ auth.
 		writeError(w, r, err)
 		return
 	}
+	note(r, saved.Name, alerts.Sentence(saved))
 	s.reloadAlerts(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"rule": viewRule(saved)})
 }
@@ -257,6 +258,11 @@ func (s *server) patchAlertRule(w http.ResponseWriter, r *http.Request, _ auth.U
 		writeError(w, r, err)
 		return
 	}
+	detail := alerts.Sentence(rule)
+	if req.Enabled != nil {
+		detail = map[bool]string{true: "turned on", false: "turned off"}[*req.Enabled]
+	}
+	note(r, rule.Name, detail)
 	s.reloadAlerts(r.Context())
 	saved, err := s.Store.GetAlertRule(r.Context(), id)
 	if err != nil {

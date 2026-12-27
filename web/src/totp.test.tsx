@@ -124,4 +124,27 @@ describe('account page', () => {
     expect(await screen.findByRole('button', { name: 'Set up authenticator app' })).toBeTruthy()
     expect(calls.find((c) => c.key.endsWith('/disable'))?.body).toEqual({ password: 'correct horse battery', code: 'AAAA-BBBB-CCCC-DDDD' })
   })
+
+  it('changes the password with a code when two-step sign-in is on', async () => {
+    const calls = routes({
+      'GET /api/v1/account/totp': () => [200, { totp: { enabled: true, algorithm: 'SHA1', digits: 6, period: 30, recoveryCodesLeft: 3 } }],
+      'GET /api/v1/status': () => [200, { setupRequired: false, version: '1', language: 'en', passwordMinLength: 14 }],
+      'POST /api/v1/account/password': (b) => (b.password === 'right one' ? [204, null] : [403, { error: { code: 'wrong_password', message: 'The password is wrong.', hint: '' } }]),
+    })
+    renderAccount()
+    await screen.findByText('On')
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }))
+    const form = (await screen.findByLabelText('Current password')).closest('form') as HTMLFormElement
+    expect(await screen.findByText('At least 14 characters.')).toBeTruthy()
+    fireEvent.input(screen.getByLabelText('Current password'), { target: { value: 'wrong' } })
+    fireEvent.input(screen.getByLabelText('New password'), { target: { value: 'a long new password' } })
+    fireEvent.input(screen.getByLabelText('Code from the app'), { target: { value: '123456' } })
+    fireEvent.submit(form)
+    expect(await screen.findByText('The password is wrong.')).toBeTruthy()
+    fireEvent.input(screen.getByLabelText('Current password'), { target: { value: 'right one' } })
+    fireEvent.input(screen.getByLabelText('Code from the app'), { target: { value: '234567' } })
+    fireEvent.submit(form)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls.filter((c) => c.key.endsWith('/password')).at(-1)?.body).toEqual({ password: 'right one', newPassword: 'a long new password', code: '234567' })
+  })
 })

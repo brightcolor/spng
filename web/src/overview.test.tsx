@@ -158,22 +158,21 @@ describe('a folder', () => {
 
 describe('the settings', () => {
   const settings = [
-    { key: 'status.recent_rounds', value: '3', default: '3', help: 'Number of newest rounds that decide the state.', type: 'number', min: 1, max: 60, saved: false },
-    { key: 'status.degraded_loss_percent', value: '5', default: '5', help: 'Packet loss from which a host counts as degraded.', type: 'number', min: 1, max: 100, saved: false },
-    { key: 'probe.icmp.timeout_ms', value: '1000', default: '1000', help: 'Milliseconds to wait for an answer.', type: 'number', unit: 'ms', saved: false },
-    { key: 'probe.icmp.ip_version', value: 'auto', default: 'auto', help: 'Which IP version pings use.', type: 'text', options: ['auto', '4', '6'], saved: false },
-    { key: 'server.listen', value: ':8080', default: ':8080', help: 'Address and port.', type: 'text', restart: true, saved: false },
+    { key: 'status.recent_rounds', title: 'Recent rounds', group: 'measuring', value: '3', default: '3', help: 'Number of newest rounds that decide the state.', type: 'number', min: 0, max: 60, saved: false },
+    { key: 'status.degraded_loss_percent', title: 'Degraded loss', group: 'measuring', value: '5', default: '5', help: 'Packet loss from which a host counts as degraded.', type: 'number', min: 1, max: 100, saved: false },
+    { key: 'probe.icmp.timeout_ms', title: 'Time to wait for an answer', group: 'checks', value: '1000', default: '1000', help: 'Milliseconds to wait for an answer.', type: 'number', unit: 'ms', saved: false },
+    { key: 'probe.icmp.ip_version', title: 'IP version', group: 'checks', value: 'auto', default: 'auto', help: 'Which IP version pings use.', type: 'text', options: ['auto', '4', '6'], saved: false },
+    { key: 'server.listen', title: 'Address and port of the web server', group: 'server', value: ':8080', default: ':8080', help: 'Address and port.', type: 'text', restart: true, saved: false },
   ]
   it('names each setting in words and finds it by search', async () => {
     serve(healthy, settings)
     history.pushState(null, '', '/settings')
     render(<App />)
-    expect(await screen.findByLabelText('Timeout')).toBeTruthy()
-    expect(screen.getByLabelText('Degraded loss')).toBeTruthy()
-    expect(screen.getByLabelText('IP version')).toBeTruthy()
+    expect(await screen.findByLabelText('Degraded loss')).toBeTruthy()
+    expect(screen.queryByLabelText('IP version')).toBeNull() // another section
     fireEvent.input(screen.getByRole('searchbox', { name: 'Find a setting' }), { target: { value: 'timeout' } })
     await waitFor(() => expect(screen.queryByLabelText('Degraded loss')).toBeNull())
-    expect(screen.getByLabelText('Timeout')).toBeTruthy()
+    expect(screen.getByLabelText('Time to wait for an answer')).toBeTruthy()
   })
   it('saves every change with one button and keeps the one that failed with its reason', async () => {
     const calls = serve(healthy, settings)

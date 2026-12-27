@@ -2,11 +2,13 @@ package notify
 
 import (
 	"context"
-	"fmt"
 	"net/url"
+	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
-	"github.com/nicholas-fedor/shoutrrr"
+	"github.com/brightcolor/spng/internal/probe"
 	"github.com/nicholas-fedor/shoutrrr/pkg/router"
 	"github.com/nicholas-fedor/shoutrrr/pkg/types"
 )
@@ -22,7 +24,12 @@ type Sender interface {
 }
 
 // Shoutrrr is the Sender that uses the Shoutrrr library, which knows many messaging and mail services.
-type Shoutrrr struct{}
+type Shoutrrr struct {
+	// Denied returns the networks no message may be sent into (setting notify.denied_networks). The address of every
+	// single connection is checked, so a name that resolves into such a network and a redirect are covered as well.
+	// Nil denies nothing.
+	Denied func() []string
+}
 
 // Validate creates the service from the address, which checks every part of it.
 func (Shoutrrr) Validate(rawURL string) error {
@@ -35,8 +42,29 @@ func (Shoutrrr) Validate(rawURL string) error {
 }
 
 // Send delivers the message through the service named by the address.
-func (Shoutrrr) Send(ctx context.Context, rawURL, title, message string) error {
-	return shoutrrr.SendContext(ctx, rawURL, message, &types.Params{"title": title})
+func (s Shoutrrr) Send(ctx context.Context, rawURL, title, message string) error {
+	var guard probe.Guard
+	if s.Denied != nil {
+		var err error
+		if guard, err = NetworkGuard(s.Denied()); err != nil {
+			return err
+		}
+	}
+	client, dial := guardedClient(rawURL, guard)
+	defer client.CloseIdleConnections()
+	r, err := router.NewWithOptions(nil, types.SenderOptions{HTTPClient: client, DialContext: dial})
+	if err != nil {
+		return err
+	}
+	if err := r.AddService(rawURL); err != nil {
+		return err
+	}
+	// The message has been sent or has failed by the time Close runs, so a failure to close changes nothing.
+	defer func() { _ = r.Close() }()
+	if errs := r.SendContext(ctx, message, &types.Params{"title": title}); len(errs) > 0 {
+		return errs[0]
+	}
+	return nil
 }
 
 // Schemes lists the supported services, for example ntfy and telegram.
@@ -66,17 +94,24 @@ func Describe(rawURL string) string {
 }
 
 // secrets returns the parts of an address that must not appear in a message: the user name, the password, the
-// path pieces and the values of the query. Short pieces such as "587" or "to" are left out, because they would
-// blank harmless text.
+// path pieces and the values of the query, longest first. Short pieces such as "587" or "to" are left out, because
+// they would blank harmless text.
 func secrets(rawURL string) []string {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil
 	}
+	seen := map[string]bool{}
 	var parts []string
 	add := func(p string) {
-		if len(p) >= minSecretLength {
-			parts = append(parts, p, url.QueryEscape(p), url.PathEscape(p))
+		if len(p) < minSecretLength {
+			return
+		}
+		for _, form := range []string{p, url.QueryEscape(p), url.PathEscape(p)} {
+			if !seen[form] {
+				seen[form] = true
+				parts = append(parts, form)
+			}
 		}
 	}
 	if u.User != nil {
@@ -93,28 +128,56 @@ func secrets(rawURL string) []string {
 			add(v)
 		}
 	}
+	sort.Slice(parts, func(i, j int) bool { return len(parts[i]) > len(parts[j]) })
 	return parts
 }
 
-// minSecretLength is the shortest piece of an address that is treated as secret when messages are cleaned.
-const minSecretLength = 4
+const (
+	// minSecretLength is the shortest piece of an address that is treated as secret when messages are cleaned.
+	minSecretLength = 4
+	// maxWordLength is the longest piece of letters alone that counts as an ordinary word; anything longer looks
+	// like a token.
+	maxWordLength = 15
+	mask          = "•••"
+)
 
 // Redact removes the secret parts of the address from text, for example an error message of the library that
-// quotes the request address with a token inside.
+// quotes the request address with a token inside. A piece that is an ordinary word, such as the user name "mail", is
+// removed where it stands alone, so that "mailbox" stays readable; every other piece is removed wherever it appears.
 func Redact(text, rawURL string) string {
 	for _, p := range secrets(rawURL) {
-		text = strings.ReplaceAll(text, p, "•••")
+		if isWord(p) {
+			text = replaceWord(text, p)
+		} else {
+			text = strings.ReplaceAll(text, p, mask)
+		}
 	}
 	return text
 }
 
-// Failure turns an error of the library into a sentence that names the service, never shows a secret and ends in
-// a full stop.
-func Failure(rawURL string, err error) string {
-	scheme := SchemeOf(rawURL)
-	if scheme == "" {
-		scheme = "the service"
+func isWord(p string) bool {
+	return len(p) <= maxWordLength && strings.IndexFunc(p, func(r rune) bool { return !unicode.IsLetter(r) }) < 0
+}
+
+// replaceWord masks word where no letter or digit touches it.
+func replaceWord(text, word string) string {
+	var b strings.Builder
+	touches := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	for {
+		i := strings.Index(text, word)
+		if i < 0 {
+			b.WriteString(text)
+			return b.String()
+		}
+		end := i + len(word)
+		before, _ := utf8.DecodeLastRuneInString(b.String() + text[:i])
+		after, _ := utf8.DecodeRuneInString(text[end:])
+		b.WriteString(text[:i])
+		if (i > 0 || b.Len() > 0) && touches(before) || end < len(text) && touches(after) {
+			b.WriteString(word)
+		} else {
+			b.WriteString(mask)
+		}
+		text = text[end:]
 	}
-	msg := strings.TrimSpace(Redact(err.Error(), rawURL))
-	return fmt.Sprintf("The message could not be delivered to %s: %s.", scheme, strings.TrimRight(msg, ". "))
 }

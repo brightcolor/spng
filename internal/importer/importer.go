@@ -10,6 +10,7 @@ import (
 
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/detect"
+	"github.com/brightcolor/spng/internal/nametext"
 )
 
 // Formats the importer reads. Auto looks at the text and chooses.
@@ -148,6 +149,9 @@ func nameProblem(e Entry) string {
 		}
 		if len([]rune(part)) > maxNameLength {
 			return fmt.Sprintf("The name %q is longer than %d characters. Use a shorter name.", string([]rune(part)[:20])+"…", maxNameLength)
+		}
+		if nametext.Hidden(part) {
+			return "A folder or host name contains a control character or another character that cannot be seen. Type the name again."
 		}
 	}
 	return ""

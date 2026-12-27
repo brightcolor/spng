@@ -62,6 +62,8 @@ type Scheduler struct {
 	writerWG   sync.WaitGroup
 	// writeProblem is why finished rounds cannot be saved at the moment; empty when all is well. mu guards it.
 	writeProblem string
+	// tidyProblem is why old rounds are not condensed at the moment; empty when all is well. mu guards it.
+	tidyProblem string
 }
 
 // runner is the loop of one check. spec is what the loop was started with; a change restarts it.
@@ -811,16 +813,33 @@ func (s *Scheduler) maintenance(ctx context.Context) {
 	}
 }
 
-// tidy condenses old rounds and deletes expired data.
-func (s *Scheduler) tidy(ctx context.Context) {
+// setTidyProblem remembers why old rounds are not condensed, for the health of the server.
+func (s *Scheduler) setTidyProblem(problem string) {
+	s.mu.Lock()
+	s.tidyProblem = problem
+	s.mu.Unlock()
+}
+
+// condense merges old rounds into the levels of retention.rollups and deletes those that are too old.
+func (s *Scheduler) condense(ctx context.Context) error {
 	v := s.values()
 	levels, err := store.ParseLevels(v.List("retention.rollups"))
 	if err != nil {
-		s.log.Error("condensing skipped", "problem", err.Error())
-		return
+		return fmt.Errorf("the setting retention.rollups cannot be used: %w", err)
 	}
-	if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days"), v.Duration("retention.late_rounds_minutes")); err != nil && ctx.Err() == nil {
+	return s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days"), v.Duration("retention.late_rounds_minutes"))
+}
+
+// tidy condenses old rounds and deletes expired data. The parts do not depend on each other: when one fails, the
+// others still run.
+func (s *Scheduler) tidy(ctx context.Context) {
+	v := s.values()
+	switch err := s.condense(ctx); {
+	case err == nil:
+		s.setTidyProblem("")
+	case ctx.Err() == nil:
 		s.log.Error("condensing failed", "problem", err.Error())
+		s.setTidyProblem(err.Error())
 	}
 	if days := v.Int("trash.keep_days"); days > 0 {
 		if n, err := s.st.PurgeTrash(ctx, s.clock.Now().AddDate(0, 0, -days)); err != nil && ctx.Err() == nil {
@@ -828,6 +847,11 @@ func (s *Scheduler) tidy(ctx context.Context) {
 		} else if n > 0 {
 			s.log.Info("deleted old items in the trash for good", "items", n, "keep_days", days)
 		}
+	}
+	if n, err := s.st.PruneAudit(ctx, s.clock.Now().AddDate(0, 0, -v.Int("audit.keep_days")), v.Int("audit.max_entries")); err != nil && ctx.Err() == nil {
+		s.log.Error("deleting old entries of the activity log failed", "problem", err.Error())
+	} else if n > 0 {
+		s.log.Debug("deleted old entries of the activity log", "entries", n)
 	}
 	if n, err := s.st.PurgeStages(ctx, s.clock.Now().AddDate(0, 0, -v.Int("retention.stage_days"))); err != nil && ctx.Err() == nil {
 		s.log.Error("deleting old breakdowns failed", "problem", err.Error())

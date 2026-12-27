@@ -38,6 +38,15 @@ var legacyEnv = map[string]string{
 	EnvStatus: "SPNG_AGENT_STATUS",
 }
 
+// EnvNames lists every environment variable a satellite reads, the former names included.
+func EnvNames() []string {
+	names := []string{EnvServer, EnvToken, EnvAllow, EnvStatus, EnvBuffer}
+	for _, former := range legacyEnv {
+		names = append(names, former)
+	}
+	return names
+}
+
 // env reads an environment variable of the satellite, also under its former name.
 func env(getenv func(string) string, name string) string {
 	if v := getenv(name); v != "" {

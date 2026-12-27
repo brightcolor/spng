@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -74,14 +75,16 @@ type server struct {
 	Deps
 	setupDone atomic.Bool
 	actions   *actionLimiter // tests, traces and port searches per account
+	silent    silences       // since when rows get no answer
 	files     assetFiles     // the compressed files of the interface
 	proxyNote sync.Once      // the hint about an ignored X-Forwarded-For is said once
 }
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|series|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups|trash)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|series|settings|audit|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups|trash)$`),
 	regexp.MustCompile(`^/api/v1/trash/(targets|checks)/\d+(/restore)?$`),
+	regexp.MustCompile(`^/api/v1/account/password$`),
 	regexp.MustCompile(`^/api/v1/account/totp(/setup|/enable|/disable|/recovery-codes)?$`),
 	regexp.MustCompile(`^/api/v1/paths/(\d+|test)$`),
 	regexp.MustCompile(`^/api/v1/paths/\d+/token$`),
@@ -113,6 +116,7 @@ func NewServer(d Deps) http.Handler {
 		d.Ports = detect.TCPProber{}
 	}
 	s := &server{Deps: d, actions: newActionLimiter()}
+	d.Auth.SetLockObserver(s.recordLock)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
@@ -121,6 +125,8 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/session", s.authed(s.whoami))
 	mux.HandleFunc("POST /api/v1/session", s.login)
 	mux.HandleFunc("DELETE /api/v1/session", s.logout)
+	mux.HandleFunc("GET /api/v1/audit", s.authed(s.listAudit))
+	mux.HandleFunc("POST /api/v1/account/password", s.authed(s.changePassword))
 	mux.HandleFunc("GET /api/v1/account/totp", s.authed(s.twoFactorState))
 	mux.HandleFunc("POST /api/v1/account/totp/setup", s.authed(s.beginTwoFactor))
 	mux.HandleFunc("POST /api/v1/account/totp/enable", s.authed(s.enableTwoFactor))
@@ -288,9 +294,31 @@ func (s *server) apiFallback(w http.ResponseWriter, r *http.Request) {
 // maxBodyBytes is the largest JSON request body the API reads: 1 MiB.
 const maxBodyBytes = 1 << 20
 
-// decode reads a JSON request body of at most maxBodyBytes.
+// decode reads a JSON request body of at most maxBodyBytes. A field the request does not know is refused with its
+// name: ignoring it would answer "done" to a change that did not happen.
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(v); err != nil {
+	return decodeBody(w, r, v, true)
+}
+
+// decodeLenient is decode for the messages of a satellite, which may be newer than the server and send more fields.
+func decodeLenient(w http.ResponseWriter, r *http.Request, v any) error {
+	return decodeBody(w, r, v, false)
+}
+
+func decodeBody(w http.ResponseWriter, r *http.Request, v any, strict bool) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(v); err != nil {
+		var wrongType *json.UnmarshalTypeError
+		if errors.As(err, &wrongType) {
+			return wrongTypeError(wrongType)
+		}
+		if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			return apperr.New("unknown_field", fmt.Sprintf("The request holds the field %s, which this address does not know. Nothing was changed.", name),
+				"Check the spelling of the field, or leave it out. The API description lists the fields of every request.")
+		}
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			return apperr.New("request_too_large", "The request is larger than 1 MB.", "Send less data per request, for example split a long import list into several parts.")
@@ -299,6 +327,31 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 			"Send a JSON object, for example {\"name\": \"Router\"}, with the header Content-Type: application/json.")
 	}
 	return nil
+}
+
+// wrongTypeError names the field of a request that holds a value of the wrong type, and the type it needs.
+func wrongTypeError(e *json.UnmarshalTypeError) error {
+	got := map[string]string{"string": "a text", "number": "a number", "bool": "true or false", "array": "a list", "object": "an object"}[strings.Fields(e.Value + " ")[0]]
+	if got == "" {
+		got = "something else"
+	}
+	need, example := "an object", `{"name": "Router"}`
+	switch e.Type.Kind() {
+	case reflect.String:
+		need, example = "a text", `"20"`
+	case reflect.Bool:
+		need, example = "true or false", "true"
+	case reflect.Slice, reflect.Array:
+		need, example = "a list", "[1, 2]"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		need, example = "a whole number", "20"
+	case reflect.Float32, reflect.Float64:
+		need, example = "a number", "20"
+	}
+	if e.Field == "" {
+		return apperr.New("wrong_type", fmt.Sprintf("The request needs %s, but holds %s.", need, got), "Send a JSON object, for example {\"name\": \"Router\"}.")
+	}
+	return apperr.New("wrong_type", fmt.Sprintf("The field %q needs %s, but holds %s.", e.Field, need, got), "Send it in the form "+example+".")
 }
 
 func (s *server) health(w http.ResponseWriter, r *http.Request) {
@@ -339,7 +392,7 @@ func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.User)) h
 			writeError(w, r, err)
 			return
 		}
-		h(w, r, u)
+		s.audited(h)(w, r, u)
 	}
 }
 

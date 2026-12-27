@@ -210,3 +210,34 @@ func TestTOTPResetNamesTheAccountAndRefusesUnknownOnes(t *testing.T) {
 		t.Fatalf("unknown account: exit %d, %q", code, out.String())
 	}
 }
+
+func TestHelpAndVersionForms(t *testing.T) {
+	for _, arg := range []string{"help", "-h", "-help", "--help"} {
+		var out bytes.Buffer
+		if code := run(context.Background(), []string{arg}, &out); code != 0 || !strings.HasPrefix(out.String(), "Usage: spng <command>") {
+			t.Errorf("%s = %d %q, want the usage and exit code 0", arg, code, out.String())
+		}
+	}
+	for _, arg := range []string{"-v", "-version", "--version"} {
+		var out bytes.Buffer
+		if code := run(context.Background(), []string{arg}, &out); code != 0 || out.String() != version+"\n" {
+			t.Errorf("%s = %d %q, want the version", arg, code, out.String())
+		}
+	}
+}
+
+func TestUsageKeepsOneColumnForTheSummaries(t *testing.T) {
+	var out bytes.Buffer
+	usage(&out)
+	column := -1
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n")[1:] {
+		name, summary, _ := strings.Cut(strings.TrimSpace(line), " ")
+		at := strings.Index(line, strings.TrimSpace(summary))
+		if column == -1 {
+			column = at
+		}
+		if at != column {
+			t.Errorf("the summary of %s starts in column %d, others in %d", name, at, column)
+		}
+	}
+}

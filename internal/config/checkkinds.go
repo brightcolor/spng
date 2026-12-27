@@ -290,9 +290,8 @@ func NormalizeCheckSettings(kind string, in map[string]any) (map[string]any, err
 		if text == "" {
 			continue
 		}
-		if err := Validate(def.global, text); err != nil {
-			e := err.(*apperr.Error)
-			return nil, apperr.New(e.Code, strings.Replace(e.Message, def.global, def.label, 1), e.Hint)
+		if err := validateAs(def.label, def.global, text); err != nil {
+			return nil, err
 		}
 		if n, err := strconv.Atoi(text); err == nil && def.whole {
 			out[key] = n

@@ -231,7 +231,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     { id: 'folder', text: t('New folder'), icon: 'folder-plus', run: () => setNewFolder(selectedFolder) },
     { id: 'import', text: t('Import many hosts'), icon: 'import', run: () => navigate('/import') },
     { id: 'theme', text: t('Switch between light and dark'), icon: 'moon', run: () => chooseTheme(document.documentElement.getAttribute('data-theme') === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches) ? 'light' : 'dark') },
-    { id: 'account', text: t('Account and two-step sign-in'), icon: 'lock', run: () => navigate('/account') },
+    { id: 'account', text: t('Account'), icon: 'lock', run: () => navigate('/account') },
     { id: 'keys', text: t('Keyboard shortcuts'), icon: 'keyboard', keys: '?', run: () => setKeysHelp(true) },
   ]
   const nav = pages.map((p) => {
@@ -297,7 +297,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
             <Menu label={t('Account and display')} icon="settings" align="end" class="[&_[role=menu]]:bottom-full [&_[role=menu]]:top-auto [&_[role=menu]]:mb-1" items={[
               themeItem('light', t('Light'), 'sun'), themeItem('dark', t('Dark'), 'moon'), themeItem('', t('Like the system'), 'monitor'),
               'separator',
-              { label: t('Account and two-step sign-in'), icon: 'lock', onSelect: () => navigate('/account') },
+              { label: t('Account'), icon: 'lock', onSelect: () => navigate('/account') },
               { label: t('Keyboard shortcuts'), icon: 'keyboard', hint: '?', onSelect: () => setKeysHelp(true) },
               'separator',
               { label: t('Sign out'), icon: 'signout', onSelect: onSignOut },

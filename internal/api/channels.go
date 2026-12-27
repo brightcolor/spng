@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/auth"
@@ -18,6 +19,18 @@ type channelRequest struct {
 
 func (c channelRequest) input() notify.ChannelInput {
 	return notify.ChannelInput{Name: c.Name, URL: c.URL, Enabled: c.Enabled, SendEnded: c.SendEnded}
+}
+
+// said describes a change of a channel for the activity log. The address holds secrets, so only the fact counts.
+func (c channelRequest) said() string {
+	var parts []string
+	if c.URL != nil {
+		parts = append(parts, "new address")
+	}
+	if c.Enabled != nil {
+		parts = append(parts, map[bool]string{true: "turned on", false: "turned off"}[*c.Enabled])
+	}
+	return strings.Join(parts, ", ")
 }
 
 // notifier returns the notification service or answers with a readable error when it is not wired.
@@ -58,6 +71,7 @@ func (s *server) createChannel(w http.ResponseWriter, r *http.Request, _ auth.Us
 		writeError(w, r, err)
 		return
 	}
+	note(r, ch.Name, ch.Scheme)
 	writeJSON(w, http.StatusCreated, map[string]any{"channel": ch})
 }
 
@@ -81,6 +95,7 @@ func (s *server) patchChannel(w http.ResponseWriter, r *http.Request, _ auth.Use
 		writeError(w, r, err)
 		return
 	}
+	note(r, ch.Name, req.said())
 	writeJSON(w, http.StatusOK, map[string]any{"channel": ch})
 }
 

@@ -49,7 +49,7 @@ func TestPatchCheckExplainsMistakes(t *testing.T) {
 		{map[string]any{"settings": map[string]any{"count": 1}}, 422, "The number of pings must be between 3 and 100"},
 		{map[string]any{"settings": map[string]any{"sourceAddress": "lan"}}, 422, `"lan" is not an IP address`},
 		{map[string]any{"settings": map[string]any{"mtu": 1}}, 422, `A check has no setting named "mtu"`},
-		{map[string]any{"stepSeconds": 2}, 422, "check.step_seconds must be between 5 and 3600"},
+		{map[string]any{"stepSeconds": 2}, 422, "(check.step_seconds) must be between 5 and 3600"},
 	}
 	for _, c := range cases {
 		resp, out := h.call("PATCH", url, c.body)
