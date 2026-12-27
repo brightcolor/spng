@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks'
-import { FALLBACK_OVERVIEW_HOURS, OVERVIEW_COMPACT_BELOW_PX, OVERVIEW_PROBLEMS_MAX, OVERVIEW_VIEW_KEY, RANGES } from '../defaults'
+import { OVERVIEW_COMPACT_BELOW_PX, OVERVIEW_PROBLEMS_MAX, OVERVIEW_VIEW_KEY } from '../defaults'
 import { t, tn } from '../i18n'
-import { linkClick, navigate, useSearch } from '../router'
+import { linkClick, setParam, useSearch } from '../router'
 import { childrenOf, useApp } from '../state'
 import { summarize, type HostState } from '../status'
-import { FolderCard, HostTiles } from '../components/Overview'
+import { FolderCard, HostTiles, OverviewRange, useOverviewRange } from '../components/Overview'
 import { Icon } from '../components/Icon'
 import { buttonClass, Button, cn } from '../ui/Button'
 import { Dot, Segmented, Skeleton, type Tone } from '../ui/Controls'
@@ -27,18 +27,9 @@ const CHIP: Record<Tone, string> = {
   neutral: 'text-muted-foreground hover:text-foreground',
 }
 
-/** Changes one value in the address of the page and keeps the others. */
-function setParam(key: string, value: string | null) {
-  const q = new URLSearchParams(location.search)
-  if (value === null) q.delete(key)
-  else q.set(key, value)
-  const s = q.toString()
-  navigate(`${location.pathname}${s ? `?${s}` : ''}`, true)
-}
-
 type HostView = 'graphs' | 'compact'
 
-/** The view of the hosts without a problem: the stored choice, else short rows on a narrow screen and cards with
+/** The view of the hosts: the stored choice, else short rows on a narrow screen and cards with
  * a graph on a wide one. */
 function startView(): HostView {
   try {
@@ -48,11 +39,13 @@ function startView(): HostView {
   return typeof matchMedia === 'function' && matchMedia(`(max-width: ${OVERVIEW_COMPACT_BELOW_PX - 1}px)`).matches ? 'compact' : 'graphs'
 }
 
-/** The start page: what needs attention now, then the folders, then every other host as a card or a short row. */
+/** The start page: what needs attention now, then the folders, then every other host, as cards or short rows. */
 export function Overview() {
   const app = useApp()
   const params = new URLSearchParams(useSearch())
   const [view, setView] = useState<HostView>(startView)
+  const range = useOverviewRange()
+  const hours = range.hours
   const chooseView = (next: string) => {
     const v: HostView = next === 'compact' ? 'compact' : 'graphs'
     setView(v)
@@ -84,9 +77,6 @@ export function Overview() {
     )
   }
 
-  const range = RANGES.find((r) => r.id === params.get('range'))
-  const hours = range?.hours ?? (app.overviewHours || FALLBACK_OVERVIEW_HOURS)
-  const preset = range?.id ?? RANGES.find((r) => r.hours === hours)?.id ?? null
   const hosts = app.targets.filter((x) => x.kind === 'host')
   const state = new Map(hosts.map((h) => [h.id, summarize(app.checks, h.id).state]))
   const alarmed = new Set(app.alarms.map((a) => a.targetId))
@@ -100,7 +90,7 @@ export function Overview() {
   const chips = (
     <div role="group" aria-label={t('Show hosts by state')} class="flex flex-wrap items-center gap-2">
       <button type="button" aria-pressed={!bucket} onClick={() => setParam('state', null)}
-        class={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium', !bucket ? 'border-foreground bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>
+        class={cn('inline-flex h-7 min-h-(--control-touch) items-center gap-1.5 rounded-full border px-3 text-xs font-medium', !bucket ? 'border-foreground bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>
         {t('All')} <span class="num opacity-80">{hosts.length}</span>
       </button>
       {BUCKETS.map((b) => {
@@ -109,7 +99,7 @@ export function Overview() {
         const on = bucket?.id === b.id
         return (
           <button key={b.id} type="button" aria-pressed={on} onClick={() => setParam('state', on ? null : b.id)}
-            class={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors', on ? 'border-foreground bg-foreground text-background' : CHIP[b.tone])}>
+            class={cn('inline-flex h-7 min-h-(--control-touch) items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors', on ? 'border-foreground bg-foreground text-background' : CHIP[b.tone])}>
             <Dot tone={b.tone} />{t(b.label)} <span class="num opacity-80">{n}</span>
           </button>
         )
@@ -129,15 +119,14 @@ export function Overview() {
       <PageHeader title={t('Overview')}
         description={tn(hosts.length, '{n} host is monitored.', '{n} hosts are monitored.', { n: hosts.length })}
         actions={<>
-          <Segmented label={t('Time range')} value={preset} onChange={(id) => setParam('range', id)}
-            options={RANGES.map((r) => ({ id: r.id, label: t(r.label), short: t(r.short) }))} compact />
+          <OverviewRange value={range.preset} />
           <Button variant="default" onClick={() => app.openAdd(0)}><Icon name="plus" /><span class="hidden sm:inline">{t('Add host')}</span><span class="sr-only sm:hidden">{t('Add host')}</span></Button>
         </>} />
       <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         {chips}
-        <p class="text-xs text-muted-foreground">{preset ? t('Last {range}', { range: t(RANGES.find((r) => r.id === preset)!.label) }) : tn(hours, 'Last {n} hour', 'Last {n} hours', { n: hours })}</p>
-        {fine.length + quiet.length > 0 && (
-          <Segmented class="ml-auto" label={t('View of the hosts without a problem')} value={view} onChange={chooseView}
+        <p class="text-xs text-muted-foreground">{range.text}</p>
+        {hosts.length > 0 && (
+          <Segmented class="ml-auto" label={t('View of the hosts')} value={view} onChange={chooseView}
             options={[{ id: 'graphs', label: t('Graphs'), title: t('Every host as a card with its graph') }, { id: 'compact', label: t('Compact'), title: t('Every host as a short row, for long lists') }]} />
         )}
       </div>
@@ -148,7 +137,7 @@ export function Overview() {
           <section aria-labelledby="bucket-title">
             <SectionTitle id="bucket-title">{t(bucket.label)}</SectionTitle>
             {inBucket(bucket).length
-              ? <HostTiles hosts={inBucket(bucket)} label={t(bucket.label)} showPath hours={hours} large={bucket.id === 'down' || bucket.id === 'degraded'} compact={view === 'compact' && (bucket.id === 'ok' || bucket.id === 'quiet')} />
+              ? <HostTiles hosts={inBucket(bucket)} label={t(bucket.label)} showPath hours={hours} large={bucket.id === 'down' || bucket.id === 'degraded'} compact={view === 'compact'} />
               : <p class="text-muted-foreground">{t('No host is in this state now.')}</p>}
           </section>
           {folderSection}
@@ -164,7 +153,7 @@ export function Overview() {
               </p>
             ) : (
               <>
-                <HostTiles hosts={problems.slice(0, OVERVIEW_PROBLEMS_MAX)} label={t('Problems now')} showPath hours={hours} large />
+                <HostTiles hosts={problems.slice(0, OVERVIEW_PROBLEMS_MAX)} label={t('Problems now')} showPath hours={hours} large compact={view === 'compact'} />
                 {problems.length > OVERVIEW_PROBLEMS_MAX && <p class="mt-2 text-xs text-muted-foreground">{t('{n} more hosts have problems. Choose Down or Degraded above to see all of them.', { n: problems.length - OVERVIEW_PROBLEMS_MAX })}</p>}
               </>
             )}

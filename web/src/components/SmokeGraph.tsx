@@ -3,7 +3,7 @@ import type { AddressChange } from '../api'
 import { draw, readPalette, type Plot } from '../graph/draw'
 import { downloadCanvas, renderImage } from '../graph/export'
 import { fmtLoss, fmtMs, imageFileName, legendRows, lossLegend, probeText, type Probe } from '../graph/legend'
-import { computeStats, hitTest, toTable, type Point } from '../graph/math'
+import { beyondTop, computeStats, hitTest, niceTicks, toTable, yMaxFor, type Point, type TopRule } from '../graph/math'
 import { useGraphCanvas } from '../graph/useGraphCanvas'
 import { t } from '../i18n'
 import { Icon } from './Icon'
@@ -18,6 +18,8 @@ interface Props {
   to: number
   stepSeconds: number
   lossSteps: Array<[number, string]>
+  /** What sets the top of the linear scale; without it the slowest answer does. */
+  top?: TopRule
   probe?: Probe
   logScale?: boolean
   showSmoke?: boolean
@@ -45,7 +47,7 @@ interface Props {
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString()
 
-export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, moves, compact, loading, onZoom, onZoomBy, onPan, onReset, height, empty, toolbar }: Props) {
+export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, top, probe, logScale, showSmoke, moves, compact, loading, onZoom, onZoomBy, onPan, onReset, height, empty, toolbar }: Props) {
   const [hover, setHover] = useState(-1)
   const [table, setTable] = useState(false)
   const gc = useGraphCanvas({
@@ -62,9 +64,9 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     if (!c || !ctx) return
     plot.current = draw(ctx, points, {
       width: size.w, height: size.h, dpr: gc.fit(c), from, to, stepMs: stepSeconds * 1000, lossSteps,
-      palette: readPalette(c), logScale, showSmoke, compact, marks: moves?.map((m) => Date.parse(m.at)),
+      palette: readPalette(c), logScale, showSmoke, compact, top, marks: moves?.map((m) => Date.parse(m.at)),
     })
-  }, [points, from, to, stepSeconds, lossSteps, size, theme, logScale, showSmoke, compact, moves?.map((m) => m.at).join()])
+  }, [points, from, to, stepSeconds, lossSteps, top, size, theme, logScale, showSmoke, compact, moves?.map((m) => m.at).join()])
 
   useEffect(() => {
     const p = hover >= 0 ? points[hover] : undefined
@@ -77,13 +79,14 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
   const rows = useMemo(() => legendRows(stats, t, probe?.kind), [stats, probe?.kind])
   const lossKey = useMemo(() => lossLegend(lossSteps, t), [lossSteps])
   const tableRows = useMemo(() => (table ? toTable(points, fmtTime) : null), [points, table])
+  const above = useMemo(() => (logScale ? null : beyondTop(points, niceTicks(yMaxFor(points, top)).max)), [points, top, logScale])
   const hovered = hover >= 0 ? points[hover] : undefined
 
   const saveImage = () => {
     const c = canvas.current
     if (!c) return
     const image = renderImage(points, {
-      from, to, stepMs: stepSeconds * 1000, lossSteps, palette: readPalette(c), logScale, showSmoke, marks: moves?.map((m) => Date.parse(m.at)),
+      from, to, stepMs: stepSeconds * 1000, lossSteps, palette: readPalette(c), logScale, showSmoke, top, marks: moves?.map((m) => Date.parse(m.at)),
     }, { title, rangeText, rows, probe: probeText(probe, t), lossLegend: lossKey })
     downloadCanvas(image, imageFileName(title, from, to))
   }
@@ -146,10 +149,10 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     <div class="mt-3 flex flex-wrap items-start gap-x-6 gap-y-2 text-xs text-muted-foreground">
       <ul class="flex flex-wrap gap-x-4 gap-y-1" aria-label={t('Colors of the median line by packet loss')}>
         {lossKey.map((l) => <li key={l.label} class="flex items-center gap-1.5"><span class="size-2.5 rounded-full" style={{ background: l.color }} aria-hidden="true" />{l.label}</li>)}
+        {above !== null && <li class="flex items-center gap-1.5"><span class="size-2.5 bg-foreground [clip-path:polygon(50%_0,100%_100%,0_100%)]" aria-hidden="true" />{t('answers above the graph, up to {ms}', { ms: fmtMs(above) })}</li>}
       </ul>
       {probe && <p>{t('Probe')}: {probeText(probe, t)}</p>}
       <p class="ml-auto flex flex-wrap items-center gap-x-3">
-        {onZoom && <span class="hidden md:inline">{t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.')}</span>}
         <button type="button" class="touch-area inline-flex items-center gap-1 font-medium text-foreground hover:underline" onClick={saveImage}><Icon name="download" class="size-3.5" />{t('Save as image')}</button>
         <button type="button" class="touch-area font-medium text-foreground hover:underline" aria-pressed={table} onClick={() => setTable(!table)}>
           {table ? t('Hide table') : t('Show values as table')}

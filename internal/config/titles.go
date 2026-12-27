@@ -80,6 +80,8 @@ var titles = map[string]string{
 	"uplink.test_address":                "Address for the test of a place",
 	"graph.default_range_hours":          "Time range a graph opens with",
 	"graph.default_points":               "Points a graph asks for",
+	"graph.top_percentile":               "Percentile that sets the top of a graph",
+	"graph.top_factor_percent":           "Room above that percentile",
 	"graph.loss_color_steps":             "Colours for loss",
 
 	"trace.enabled":                   "Traces",

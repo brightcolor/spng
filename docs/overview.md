@@ -10,12 +10,15 @@ top.
 The small graphs load for the tiles on and near the screen, all of them in one request, and follow each refresh of
 the list. A tile further down loads its graph when it is scrolled into view.
 
-The hosts without a problem have two views, chosen with **Graphs** and **Compact** next to the chips (since version
+The hosts have two views, chosen with **Graphs** and **Compact** next to the chips (since version
 0.48.0). **Graphs** shows each host as a tile with its small graph. **Compact** shows each host as a short row
 with its state, name, place, median and loss, which keeps a list of a hundred hosts short on a phone; compact rows
 ask for no graph. A screen narrower than `OVERVIEW_COMPACT_BELOW_PX` (640, in `web/src/defaults.ts`) starts with
-Compact, a wider one with Graphs, and the browser remembers the choice. Hosts with a problem always keep their large
-tile with a graph.
+Compact, a wider one with Graphs, and the browser remembers the choice. The view counts for hosts with a problem too;
+with Graphs they get a larger tile (since version @@VERSION@@).
+
+A host that is down says since when: `no answers since 27.12.26, 14:02 (3 h)`. When it was silent for the whole range,
+this sentence stands in place of the empty graph.
 
 Tiles and rows take as many columns as fit on the screen, so a wide monitor shows more hosts side by side. The
 smallest width of a tile, a large tile and a row is `--card-min`, `--card-min-large` and `--row-min` in
@@ -44,25 +47,29 @@ them (`FOLDER_CARD_PROBLEM_NAMES` in `web/src/defaults.ts`).
 
 ## The interface
 
-The sidebar on the left holds the search, the pages (Overview, Compare, Satellites, Alarms, Settings), buttons for a new
-host, a new folder and the import, and the tree of hosts and folders with their marks. The filter field narrows
+The sidebar on the left holds the search, the pages (Overview, Alarms, Compare, Satellites, Settings), buttons for a new
+host, a new folder and the import, the tree of hosts and folders with their marks, and the trash below it. The filter field narrows
 the tree to the folders whose name matches, with everything inside them, and to the hosts whose name or address
 matches. The tree is one stop for the Tab key: Tab reaches the open host or the row the keyboard was on last, the
 arrow keys move between rows, left and right fold and unfold a folder, and the row with the keyboard focus carries a
 blue ring. A new host or folder goes into the folder that is open, or into the folder of the open host. Below a
-width of 1024 pixels the sidebar opens with the menu button; the bar at the top also shows the number of active
-alarms.
+width of 1024 pixels the sidebar opens with the menu button and takes the keyboard focus; Escape closes it. The bar at
+the top also shows the number of hosts with an active alarm. On a narrow screen every button and row is at least 44
+pixels high.
 
 The browser tab names the page before the product, for example `Fiber uplink · Smokeping-ng`, so tabs, the history
 and bookmarks tell the pages apart. An address that no page answers to shows **Page not found** with a button to the
 overview. Pages with graphs or tiles (the overview, folders, hosts, Compare) use a wide monitor up to
 `--page-max-wide`; pages of text and forms hold to `--page-max` (both in `web/src/ui/theme.css`).
 
-- **Search.** `Ctrl K` (or `Cmd K`) opens the search over hosts, folders, pages and actions. `?` lists all keys.
+- **Search.** `Ctrl K` (or `Cmd K`) opens the search over hosts, folders, pages and actions. It looks for the words as they
+  are typed; the first letters of the words of a name work too (`gdns` finds "Google DNS"). `?` lists all keys.
 - **Overview.** The chips at the top show the hosts of one state (`?state=down`, `degraded`, `ok`, `quiet`), the
   buttons next to them choose the range of the small graphs (`?range=`). Both stay in the link.
 - **Host page.** The place above the title links to the overview and to each folder above it. The tabs **Graph**,
-  **Checks**, **Measured from** and **Traces** keep their choice in the link (`?tab=checks`); **Compare** and the menu **⋯**
+  **Checks**, **Measured from** (as soon as there is a second place) and **Traces** keep their choice in the link
+  (`?tab=checks`); while an alarm is active, a red strip above the graph names the rule and links to it and to the newest
+  path trace; **Compare** and the menu **⋯**
   with rename, move, clone and delete sit at the top right.
 - **Forms.** Every form opens in a window in the middle of the screen; longer ones (a new host, a check, a rule,
   a channel, a path) get more room and keep their buttons visible while they scroll. Escape closes them. A click

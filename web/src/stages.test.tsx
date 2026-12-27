@@ -64,9 +64,9 @@ describe('the form of a check', () => {
     render(<App />)
     fireEvent.click(within(await screen.findByRole('article', { name: 'TCP 22' })).getByRole('button', { name: 'Edit' }))
     const form = await screen.findByRole('form', { name: 'Check settings' })
-    const lookup = within(form).getByLabelText(/Name lookup in the time/) as HTMLSelectElement
+    const lookup = within(form).getByLabelText(/Count the name lookup into the measured time/) as HTMLSelectElement
     expect(lookup.value).toBe('')
-    expect(await within(form).findByText('empty: include')).toBeTruthy()
+    expect(await within(form).findByText('empty: yes')).toBeTruthy()
     fireEvent.change(lookup, { target: { value: 'exclude' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Test now' }))
     expect(await within(form).findByText('Name lookup')).toBeTruthy()

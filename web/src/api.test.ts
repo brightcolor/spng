@@ -30,7 +30,10 @@ describe('failureFor', () => {
 
 describe('networkFailure', () => {
   it('names a timeout', () => {
-    expect(networkFailure(new DOMException('x', 'AbortError')).code).toBe('timeout')
+    expect(networkFailure(new DOMException('x', 'AbortError'), true).code).toBe('timeout')
+  })
+  it('tells a request the browser stopped from a slow server', () => {
+    expect(networkFailure(new DOMException('x', 'AbortError')).code).toBe('interrupted')
   })
   it('names an unreachable server', () => {
     const e = networkFailure(new TypeError('Failed to fetch'))
@@ -99,6 +102,6 @@ describe('an answer that stops halfway', () => {
     const resp = new Response('{}', { status: 200 })
     vi.spyOn(resp, 'text').mockRejectedValue(new DOMException('stopped', 'AbortError'))
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(resp)
-    await expect(api.status()).rejects.toMatchObject({ code: 'timeout' })
+    await expect(api.status()).rejects.toMatchObject({ code: 'interrupted' })
   })
 })

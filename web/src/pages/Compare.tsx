@@ -93,7 +93,10 @@ export function Compare() {
                       <label class={cn('flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] hover:bg-hover', !on && full && 'opacity-50')}>
                         <input type="checkbox" class="size-4 accent-[var(--brand)]" checked={on} disabled={!on && full}
                           onChange={() => setIds(on ? ids.filter((x) => x !== h.id) : [...ids, h.id])} />
-                        <span class="min-w-0 flex-1 truncate">{pathOf(app.targets, h.id)}</span>
+                        <span class="flex min-w-0 flex-1 items-baseline gap-2" title={pathOf(app.targets, h.id)}>
+                          <span class="max-w-full shrink-0 truncate">{h.name}</span>
+                          {h.parentId > 0 && <span class="min-w-0 truncate text-xs text-muted-foreground">{pathOf(app.targets, h.parentId)}</span>}
+                        </span>
                         {color && <i class="h-1 w-3 shrink-0 rounded-full" style={{ background: color }} aria-hidden="true" />}
                       </label>
                     </li>
@@ -119,6 +122,7 @@ export function Compare() {
                 from={bounds.from}
                 to={bounds.to}
                 logScale={log}
+                top={app.graphTop}
                 rangeText={heading}
                 onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
                 onRemove={(id) => setIds(ids.filter((x) => x !== id))}

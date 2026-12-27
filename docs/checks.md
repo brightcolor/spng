@@ -45,10 +45,10 @@ while a check is added, because its defaults fit most checks.
 
 For a service that has more than one question to ask, the form offers a **ladder** of checks, since version 0.39.0: ping, port open,
 server ready, sign-in works and wrong sign-in is refused (the last three for the sign-in kinds), or ping, port open
-and the request for a website. Tick the rungs and press **Add 5 checks**; every rung becomes a check of its own with its
+and the request for a website. Tick the steps and press **Add 5 checks**; every step becomes a check of its own with its
 own graph and alarm, so a drop shows where the time gets lost. Only the check the form always created is ticked at first.
 Ready and wrong sign-in carry no password, and a wrong sign-in gets the shortest step the setting
-`probe.login.reject_min_interval_seconds` allows. When a later rung is refused, the ones before it stay and the message
+`probe.login.reject_min_interval_seconds` allows. When a later step is refused, the ones before it stay and the message
 says how many were added.
 
 A check can also be added to a folder; every host in it measures the check then. See [folders.md](folders.md).
@@ -317,7 +317,7 @@ every stage in the range, and a chart with one column per moment, so a stage tha
 **Test now** in the form of a check shows the same bar for the test round. A satellite sends the stages with its
 rounds; a satellite of an older version sends none, and the panel says so.
 
-- **Name lookup in the time.** `lookup` (check) or `probe.<kind>.lookup` (setting) decides whether the lookup counts in
+- **Count the name lookup into the measured time.** `lookup` (check) or `probe.<kind>.lookup` (setting) decides whether the lookup counts in
   the time of the check. `include` is how every version before measured. `exclude` leaves the lookup out, so that a
   slow name server does not move the graph of the service behind it; the panel still shows the lookup. Changing it
   moves the line of the graph from that round on. A ping and a DNS check have no lookup of their own to leave out.
@@ -391,8 +391,8 @@ directory or its storage before a real user notices. A check therefore has a **d
 | `reject` | Signs in with credentials that must fail. | Connection up to the refusal of the server. | Nothing; **wrong password** (`rejectWith`) needs the user name of the check. |
 
 Together they form a ladder of rising depth: a ping, a TCP check on the port, a check at the depth `ready`, a check at
-the depth `login` and a check at the depth `reject`. Every rung is a check of its own with its own step, its own
-graph and its own alarm, so a drop shows the rung where the time gets lost: ping and port are fine, the server is
+the depth `login` and a check at the depth `reject`. Every step of the ladder is a check of its own with its own interval, its own
+graph and its own alarm, so a drop shows the step where the time gets lost: ping and port are fine, the server is
 ready quickly, only the sign-in takes long.
 
 - **Wrong credentials.** By default (`unknown_user`) the check signs in as a user that does not exist
@@ -460,7 +460,7 @@ ends. They need no library.
   TLS and reads the root entry of the directory without a bind. **MySQL has no depth `ready`**: a MySQL server counts a
   connection that ends before the sign-in as a connection error and blocks the machine after `max_connect_errors` of
   them (100 by default). A check that stops early would block itself after a day. The form hides the depth for MySQL,
-  its ladder starts every rung with a sign-in (and has no rung for the open port), and the API refuses it with that reason.
+  every step of its ladder signs in (and it has no step for the open port), and the API refuses it with that reason.
 - **`login`** signs in with the user name and the password of the check and measures the time until the server
   accepts. The stage **Sign-in** covers everything the protocol needs for it: for PostgreSQL the whole exchange up to the
   message that the server is ready for queries, for MySQL the handshake with the answer to the challenge of the server.

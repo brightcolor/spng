@@ -207,14 +207,49 @@ export function logAxis(points: Point[]): { ticks: number[]; min: number; max: n
   return { ticks, min, max }
 }
 
-/** The value at the top of the plot: the largest answer plus 10% headroom. */
-export function yMaxFor(points: Point[]): number {
-  let top = 0
+/** Where the top of the plot may stay below the slowest answer: a percentile of the slowest answers of the rounds,
+ * times a factor (settings graph.top_percentile and graph.top_factor_percent). */
+export interface TopRule {
+  /** 0 to 1; 1 is the slowest round. */
+  percentile: number
+  factor: number
+}
+
+/** The slowest answer of every round, ascending. */
+function slowest(points: Point[]): number[] {
+  const out: number[] = []
   for (const p of points) {
     const last = p.ranks[p.ranks.length - 1]
-    if (last !== undefined) top = Math.max(top, last)
+    if (last !== undefined) out.push(last)
   }
-  return top > 0 ? Math.max(top * 1.1, MIN_Y_MAX_MS * 0.1) : MIN_Y_MAX_MS
+  return out.sort((a, b) => a - b)
+}
+
+/** The value at the top of the plot: the largest answer plus 10% headroom. With a rule a few answers far beyond the
+ * rest do not set the scale; they lie above the plot then and are marked at its upper edge. */
+export function yMaxFor(points: Point[], rule?: TopRule): number {
+  const all = slowest(points)
+  const top = all[all.length - 1] ?? 0
+  if (top <= 0) return MIN_Y_MAX_MS
+  const limit = rule ? quantile(all, rule.percentile) * rule.factor : Infinity
+  return Math.max(Math.min(top * 1.1, limit > 0 ? limit : Infinity), MIN_Y_MAX_MS * 0.1)
+}
+
+/** The largest answer above the top of the plot, or null when all of them lie inside. */
+export function beyondTop(points: Point[], top: number): number | null {
+  const most = slowest(points).pop()
+  return most !== undefined && most > top ? most : null
+}
+
+/** Pixel positions of the marks for answers above the plot; marks that would touch each other become one. */
+export function topMarks(points: Point[], top: number, xOf: (ms: number) => number, spacing: number): number[] {
+  const out: number[] = []
+  for (const p of points) {
+    if ((p.ranks[p.ranks.length - 1] ?? 0) <= top) continue
+    const x = xOf(Date.parse(p.at))
+    if (!out.length || x - (out[out.length - 1] as number) >= spacing) out.push(x)
+  }
+  return out
 }
 
 /**

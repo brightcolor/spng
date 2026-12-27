@@ -87,20 +87,20 @@ describe('hosts that answer on the start page', () => {
     expect(screen.getByRole('button', { name: 'Graphs' }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('are short rows without a graph on a narrow screen, while problems keep their graph', async () => {
+  it('are short rows without a graph on a narrow screen, problems too', async () => {
     const asked = open('/', OVERVIEW_COMPACT_BELOW_PX - 1)
     const list = await screen.findByRole('list', { name: 'Answer cleanly' })
     expect(rowsOf(list).map((r) => r.dataset.view)).toEqual(['compact', 'compact'])
     expect(list.textContent).toContain('Nearly clean')
     expect(list.textContent).toContain('3 ms')
-    expect(rowsOf(screen.getByRole('list', { name: 'Problems now' })).map((r) => r.dataset.view)).toEqual(['graph', 'graph'])
-    await waitFor(() => expect(seriesAsked(asked)).toEqual([20, 21]))
+    expect(rowsOf(screen.getByRole('list', { name: 'Problems now' })).map((r) => r.dataset.view)).toEqual(['compact', 'compact'])
+    expect(seriesAsked(asked)).toEqual([]) // a view without graphs asks for no measurements
   })
 
   it('follow the chosen view and remember it', async () => {
     open('/', OVERVIEW_COMPACT_BELOW_PX - 1)
     await screen.findByRole('list', { name: 'Answer cleanly' })
-    fireEvent.click(within(screen.getByRole('group', { name: 'View of the hosts without a problem' })).getByRole('button', { name: 'Graphs' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'View of the hosts' })).getByRole('button', { name: 'Graphs' }))
     expect(rowsOf(screen.getByRole('list', { name: 'Answer cleanly' })).map((r) => r.dataset.view)).toEqual(['graph', 'graph'])
     expect(localStorage.getItem(OVERVIEW_VIEW_KEY)).toBe('graphs')
     cleanup()

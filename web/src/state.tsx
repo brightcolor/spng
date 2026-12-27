@@ -1,6 +1,7 @@
 import { createContext } from 'preact'
 import { useContext } from 'preact/hooks'
 import type { ActiveAlert, Check, Target, User } from './api'
+import type { TopRule } from './graph/math'
 
 export interface AppState {
   user: User
@@ -8,6 +9,8 @@ export interface AppState {
   checks: Check[]
   alarms: ActiveAlert[]
   lossSteps: Array<[number, string]>
+  /** What sets the top of a linear graph (settings graph.top_percentile and graph.top_factor_percent). */
+  graphTop: TopRule
   /** Seconds between two rounds of a check without its own step (setting check.step_seconds). */
   stepSeconds: number
   /** Hours the small graphs of the overviews show (setting graph.default_range_hours). */
@@ -20,6 +23,8 @@ export interface AppState {
   openAdd: (parentId?: number) => void
   /** Opens the dialog for a new folder inside parentId (0 for the top level). */
   openNewFolder: (parentId?: number) => void
+  /** Opens the list of keys. */
+  openKeys: () => void
   signOut: () => void
 }
 

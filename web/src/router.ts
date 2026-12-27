@@ -106,3 +106,12 @@ export function linkClick(e: MouseEvent): void {
   e.preventDefault()
   navigate(a.getAttribute('href') ?? '/')
 }
+
+/** Changes one value in the address of the page and keeps the others. */
+export function setParam(key: string, value: string | null) {
+  const q = new URLSearchParams(location.search)
+  if (value === null) q.delete(key)
+  else q.set(key, value)
+  const s = q.toString()
+  navigate(`${location.pathname}${s ? `?${s}` : ''}`, true)
+}

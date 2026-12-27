@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { Icon, type IconName } from './Icon'
+import { Disclosure } from '../ui/Disclosure'
 
 function Place({ icon, title, text }: { icon: IconName; title: string; text: string }) {
   return (
@@ -23,11 +24,10 @@ function Arrow({ text, back }: { text: string; back?: boolean }) {
 /** A picture of who does what: the server and the agent measure the same hosts from two places. */
 export function SatelliteExplainer({ open }: { open: boolean }) {
   return (
-    <details class="rounded-xl border bg-card p-4 shadow-xs" open={open}>
-      <summary class="cursor-pointer text-sm font-semibold">{t('How satellites work')}</summary>
-      <div class="mt-4 space-y-3">
+    <Disclosure title={t('How satellites work')} framed open={open}>
+      <div class="space-y-3 border-t p-5">
         <p class="max-w-prose text-muted-foreground">
-          {t('A satellite is a second measuring point: the same program, running on a machine at another place. It shows whether a problem is at the host itself or only on the way from one place.')}
+          {t('A satellite is another place to measure from: the same program, running on a machine somewhere else. It shows whether a problem is at the host itself or only on the way from one place.')}
         </p>
         <div class="flex flex-col gap-2 md:flex-row md:items-stretch">
           <Place icon="overview" title={t('This server')} text={t('Keeps everything, draws the graphs and measures from here.')} />
@@ -40,6 +40,6 @@ export function SatelliteExplainer({ open }: { open: boolean }) {
           {t('The satellite connects to this server over HTTPS, fetches its list of checks and sends the results back. The other machine needs no open port, no database and no web interface.')}
         </p>
       </div>
-    </details>
+    </Disclosure>
   )
 }

@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon'
 import { Button, buttonClass, cn } from '../ui/Button'
 import { Badge, type Tone } from '../ui/Controls'
 import { inputClass } from '../ui/Feedback'
+import { Disclosure } from '../ui/Disclosure'
 import { Page, PageHeader } from '../ui/Page'
 
 const FORMATS: Array<{ id: string; label: string }> = [
@@ -109,10 +110,9 @@ export function Import() {
   const step = 'grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground'
   const field = 'grid content-start gap-1.5 text-sm font-medium'
   const issueList = (title: string, list: typeof errors, tone: 'bad' | 'warn') => (
-    <details class={cn('rounded-lg border', tone === 'bad' ? 'border-bad/30 bg-bad-soft' : 'border-warn/30 bg-warn-soft')} open>
-      <summary class={cn('cursor-pointer px-3 py-2 text-[13px] font-medium', tone === 'bad' ? 'text-bad' : 'text-warn')}>{title}</summary>
-      <ul class="space-y-0.5 border-t border-current/10 px-3 py-2 text-[13px]">{list.map((w, i) => <li key={i}><span class="text-muted-foreground">{t('Line {n}', { n: w.line })}:</span> {w.text}</li>)}</ul>
-    </details>
+    <Disclosure framed open title={<span class={tone === 'bad' ? 'text-bad' : 'text-warn'}>{title}</span>}>
+      <ul class="space-y-0.5 border-t px-5 py-3 text-[13px]">{list.map((w, i) => <li key={i}><span class="text-muted-foreground">{t('Line {n}', { n: w.line })}:</span> {w.text}</li>)}</ul>
+    </Disclosure>
   )
   const th = 'px-4 py-2 text-left font-medium'
 
@@ -121,8 +121,8 @@ export function Import() {
       <PageHeader title={t('Import hosts')}
         description={t('Add many hosts at once: paste a list, load a file, or paste the Targets section of a SmokePing configuration.')}
         actions={<a class="inline-flex items-start gap-1.5 text-[13px] font-medium text-brand hover:underline" href="/import/measurements" onClick={linkClick}><Icon name="import" class="mt-0.5 size-4 shrink-0" />{t('Import the old measurements of SmokePing (RRD files)')}</a>} />
-      <div class="max-w-5xl space-y-6">
-        <form class="space-y-4 rounded-xl border bg-card p-5 shadow-xs" onSubmit={check} aria-labelledby="import-step-1">
+      <div class="space-y-6">
+        <form class="max-w-(--form-max) space-y-4 rounded-xl border bg-card p-5 shadow-xs" onSubmit={check} aria-labelledby="import-step-1">
           <h2 id="import-step-1" class="flex items-center gap-2.5 font-semibold"><span class={step}>1</span>{t('Paste or load the list')}</h2>
           <div class={field}>
             <label for="import-text">{t('Hosts')}</label>

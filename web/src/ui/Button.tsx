@@ -13,7 +13,7 @@ const VARIANTS: Record<Variant, string> = {
   outline: 'border border-input bg-card shadow-xs hover:bg-hover',
   ghost: 'hover:bg-hover',
   secondary: 'bg-muted hover:bg-hover',
-  destructive: 'bg-bad-dot text-white shadow-xs hover:opacity-90',
+  destructive: 'bg-bad-fill text-white shadow-xs hover:opacity-90',
 }
 const SIZES: Record<Size, string> = {
   sm: 'h-8 px-2.5 gap-1.5 text-[13px]',
@@ -27,7 +27,8 @@ export function buttonClass(variant: Variant = 'outline', size: Size = 'md', ext
   return cn(
     'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors',
     'disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50',
-    '[&_svg]:shrink-0',
+    '[&_svg]:shrink-0 min-h-(--control-touch)',
+    size.startsWith('icon') && 'min-w-(--control-touch)',
     VARIANTS[variant],
     SIZES[size],
     extra,

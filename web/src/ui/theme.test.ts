@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error The project carries no type definitions for Node; the tests run in it and read the file there.
 import { readFileSync } from 'node:fs'
+import { COMPARE_COLORS, COMPARE_MAX_HOSTS } from '../defaults'
 import { inputClass } from './Feedback'
 
 // The test runner hands style sheets to a test empty, so the file is read from the disk.
@@ -35,6 +36,20 @@ describe('the theme', () => {
       expect(contrast(set.field!, set.card!), `${name}: field on card`).toBeGreaterThanOrEqual(3)
       expect(contrast(set.field!, set.background!), `${name}: field on background`).toBeGreaterThanOrEqual(3)
     }
+  })
+
+  it('gives white text on a red area a contrast of 4.5 to 1', () => {
+    for (const [name, set] of [['light', light], ['dark', dark]] as const) {
+      expect(contrast(set['bad-fill']!, '#ffffff'), name).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const file of ['src/ui/Button.tsx', 'src/ui/Controls.tsx']) {
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/bg-bad-dot text-white/)
+    }
+  })
+
+  it('keeps every line of a comparison readable on both grounds', () => {
+    expect(COMPARE_COLORS.length).toBeGreaterThanOrEqual(COMPARE_MAX_HOSTS)
+    for (const c of COMPARE_COLORS) for (const set of [light, dark]) expect(contrast(c, set.card!), c).toBeGreaterThanOrEqual(3)
   })
 
   it('sets the same dark values for the stored choice and for the system setting', () => {

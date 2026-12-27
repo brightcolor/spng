@@ -1,18 +1,32 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { CardSeries, Check, Target } from '../api'
 import { cardSeries } from '../cardSeries'
-import { CARD_NEAR_SCREEN_MARGIN, FOLDER_CARD_PROBLEM_NAMES } from '../defaults'
+import { CARD_NEAR_SCREEN_MARGIN, FALLBACK_OVERVIEW_HOURS, FOLDER_CARD_PROBLEM_NAMES, RANGES } from '../defaults'
 import { estimateStepSeconds } from '../graph/math'
 import { t, tn } from '../i18n'
-import { linkClick } from '../router'
+import { linkClick, setParam, useSearch } from '../router'
 import { pathOf, targetPath, useApp } from '../state'
 import { hostsBelow } from '../graph/compare'
-import { countBelow, detailUnderGraph, emptyGraphText, severityOf, stateName, summarize, worst, type HostState, type HostSummary } from '../status'
+import { countBelow, detailUnderGraph, emptyGraphText, lasting, severityOf, silenceText, stateName, summarize, worst, type HostState, type HostSummary } from '../status'
 import { cn } from '../ui/Button'
-import { TONE_TEXT } from '../ui/Controls'
+import { Segmented, TONE_TEXT } from '../ui/Controls'
 import { SmokeGraph } from './SmokeGraph'
 import { FolderGlyph, StateDot, toneOf } from './Tree'
 import { Icon } from './Icon'
+
+/** The range the small graphs of an overview show: named in the address (?range=), else the one of the settings. */
+export function useOverviewRange(): { hours: number; preset: string | null; text: string } {
+  const app = useApp()
+  const named = RANGES.find((r) => r.id === new URLSearchParams(useSearch()).get('range'))
+  const hours = named?.hours ?? (app.overviewHours || FALLBACK_OVERVIEW_HOURS)
+  const preset = named ?? RANGES.find((r) => r.hours === hours)
+  return { hours, preset: preset?.id ?? null, text: preset ? t('Last {range}', { range: t(preset.label) }) : tn(hours, 'Last {n} hour', 'Last {n} hours', { n: hours }) }
+}
+
+/** The choice of that range, for the header of an overview. */
+export function OverviewRange({ value }: { value: string | null }) {
+  return <Segmented label={t('Time range')} value={value} onChange={(id) => setParam('range', id)} options={RANGES.map((r) => ({ id: r.id, label: t(r.label), short: t(r.short) }))} compact />
+}
 
 /** Says whether the element is on or near the screen, so a page with hundreds of hosts asks only for what is seen. */
 function useNearScreen<T extends Element>(): [preact.RefObject<T | null>, boolean] {
@@ -58,10 +72,11 @@ function hostFacts(app: ReturnType<typeof useApp>, target: Target, summary: Host
   }
 }
 
-/** One host as a short row: state, name, place, median and loss. For long lists of hosts without a problem. */
+/** One host as a short row: state, name, place, median and loss, or how long it has been silent. For long lists. */
 export function HostRow({ target, summary, showPath }: { target: Target; summary: HostSummary; showPath?: boolean }) {
   const app = useApp()
   const { alarm, tone, median, loss, lossClass, where } = hostFacts(app, target, summary, showPath)
+  const silent = summary.main?.row.status?.silentSince
   return (
     <li class="min-w-0" data-view="compact">
       <a href={targetPath(target)} onClick={linkClick} title={target.name}
@@ -72,7 +87,7 @@ export function HostRow({ target, summary, showPath }: { target: Target; summary
           <span class="block truncate text-xs text-muted-foreground">{where}</span>
         </span>
         <span class="shrink-0 text-right">
-          <span class="block font-semibold num">{median}</span>
+          <span class="block font-semibold num" title={silent && silenceText(summary.main?.row.status)}>{silent ? lasting(silent) : median}</span>
           {summary.state !== 'ok'
             ? <span class={cn('block text-xs', TONE_TEXT[tone])}>{stateName(summary.state)}</span>
             : loss && <span class={cn('block text-xs num', lossClass)}>{loss}</span>}
@@ -95,10 +110,13 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
   const rowId = main?.row.checkId
   const to = Date.now()
   const from = to - hours * 3600e3
+  // A host that has been silent for the whole range has nothing to draw: the card says since when.
+  const status = main?.row.status
+  const blank = summary.state === 'down' && Boolean(status?.silentSince && Date.parse(status.silentSince) <= from)
   // A card near the screen reloads with every reload of the list, so its graph follows the state next to it. A
   // card elsewhere waits until it comes near and loads then, when the list is newer than its graph.
   useEffect(() => {
-    if (!near || !rowId) return
+    if (!near || !rowId || blank) return
     const was = shown.current
     if (was && was.checks === app.checks && was.rowId === rowId && was.hours === hours) return
     let current = true
@@ -108,10 +126,10 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
       .catch(() => { if (current && (was?.rowId !== rowId || was.hours !== hours)) setData(null) })
       .finally(() => { if (current) setLoaded(true) })
     return () => { current = false }
-  }, [near, rowId, app.checks, hours])
+  }, [near, rowId, app.checks, hours, blank])
   const step = main?.check.stepSeconds || app.stepSeconds
   const hasChecks = app.checks.some((c) => c.targetId === target.id)
-  const text = main ? detailUnderGraph(summary.state, main.row, step) : ''
+  const text = main && !blank ? detailUnderGraph(summary.state, main.row, step) : ''
   const { alarm, tone, median, loss, lossClass, where } = hostFacts(app, target, summary, showPath)
   return (
     <li ref={ref} class="min-w-0" data-view="graph">
@@ -128,10 +146,12 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
             {loss && <p class={cn('text-xs num', lossClass)}>{loss}</p>}
           </div>
         </div>
-        <div class="mt-3" aria-hidden="true">
-          {main
+        <div class="mt-3" aria-hidden={blank ? undefined : 'true'}>
+          {blank
+            ? <p class="grid h-12 place-items-center rounded-md bg-bad-soft px-3 text-center text-[13px] text-bad">{silenceText(status)}</p>
+            : main
             ? <SmokeGraph compact height={large ? 'h-24' : 'h-12'} title={target.name} rangeText="" empty={emptyGraphText(main.row.status)} points={data?.points ?? []} loading={!loaded} from={from} to={to}
-                stepSeconds={estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || step)} lossSteps={app.lossSteps} />
+                stepSeconds={estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || step)} lossSteps={app.lossSteps} top={app.graphTop} />
             : <div class={cn('grid place-items-center rounded-md bg-muted text-xs text-muted-foreground', large ? 'h-24' : 'h-12')}>{hasChecks ? t('Its checks are switched off') : t('No check yet')}</div>}
         </div>
         {(summary.state !== 'ok' || alarm) && (

@@ -1,7 +1,7 @@
 // Canvas drawing of the comparison: one median line per host in its own color on shared axes.
-import { compareAxis, smokeOf, type CompareSeries } from './compare'
-import { MARGIN, paintAxes, type Palette, type Plot } from './draw'
-import { buildGeometry, yScale } from './math'
+import { compareAxis, medians, smokeOf, type CompareSeries } from './compare'
+import { MARGIN, paintAxes, paintTopMarks, TOP_MARK_SPACING, type Palette, type Plot } from './draw'
+import { buildGeometry, topMarks, yScale, type TopRule } from './math'
 
 export interface CompareDrawOptions {
   width: number
@@ -11,12 +11,15 @@ export interface CompareDrawOptions {
   to: number
   palette: Palette
   logScale?: boolean
+  /** Keeps a few very slow answers from setting the linear scale. */
+  top?: TopRule
   /** Draws the smoke around the line when only one line is shown. */
   smoke?: boolean
 }
 
-/** Height in pixels of the lane at the bottom of the plot in which every host marks its rounds with lost packets. */
-const LANE = 3
+/** Height in pixels of the lane at the bottom of the plot in which every host marks its rounds with lost packets and
+ * its outages. */
+const LANE = 5
 
 /** Paints the comparison and says where its plot lies; null when the canvas is too small for one. */
 export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries[], o: CompareDrawOptions): Plot | null {
@@ -29,7 +32,7 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
   const plotW = o.width - MARGIN.left - MARGIN.right
   const plotH = o.height - MARGIN.top - MARGIN.bottom
   if (plotW <= 10 || plotH <= 10) return null
-  const axis = compareAxis(series, !!o.logScale, o.smoke)
+  const axis = compareAxis(series, !!o.logScale, o.smoke, o.top)
   const withSmoke = smokeOf(series, o.smoke)
   const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: axis.min }
   const yOf = yScale(view)
@@ -48,16 +51,15 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
     const geo = buildGeometry(s.points, view, s.stepMs)
     const stepPx = (plotW * s.stepMs) / span
 
-    // rounds without any answer: a faint column in the host's color
+    // rounds without any answer: the lane of the host is filled, so the outage names its host
     ctx.fillStyle = s.color
-    ctx.globalAlpha = 0.12
-    for (const out of geo.outages) ctx.fillRect(out.x0, 0, Math.max(1, out.x1 - out.x0), plotH)
+    for (const out of geo.outages) ctx.fillRect(out.x0, plotH - LANE * (lane + 1), Math.max(1, out.x1 - out.x0), LANE - 1)
 
     // rounds with lost packets: a mark in the host's lane at the bottom, stronger the more was lost
     const markW = Math.min(6, Math.max(1.5, stepPx * 0.5))
     for (const m of geo.lossMarks) {
       ctx.globalAlpha = 0.35 + 0.65 * Math.min(1, m.loss * 4)
-      ctx.fillRect(m.x - markW / 2, plotH - LANE * (lane + 1), markW, LANE - 0.5)
+      ctx.fillRect(m.x - markW / 2, plotH - LANE * (lane + 1), markW, LANE - 1)
     }
     ctx.globalAlpha = 1
 
@@ -79,6 +81,7 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
       }
     }
 
+    if (axis.min === undefined) paintTopMarks(ctx, topMarks(s === withSmoke ? s.points : medians(s.points), axis.max, (ms) => ((ms - o.from) / span) * plotW, TOP_MARK_SPACING), s.color)
     ctx.strokeStyle = s.color
     ctx.lineWidth = 1.8
     for (const run of geo.runs) {
@@ -115,5 +118,5 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
   })
 
   ctx.restore()
-  return { left: MARGIN.left, top: MARGIN.top, width: plotW, height: plotH, from: o.from, to: o.to, yOf, palette: pal }
+  return { left: MARGIN.left, top: MARGIN.top, width: plotW, height: plotH, from: o.from, to: o.to, max: axis.max, yOf, palette: pal }
 }

@@ -41,6 +41,14 @@ describe('compareAxis', () => {
     expect(compareAxis([wide], false, true).max).toBeGreaterThanOrEqual(900)
     expect(compareAxis([wide, a], false, true).max).toBeLessThan(100)
   })
+  it('judges what sticks out for every line on its own, so a slow host keeps its line', () => {
+    const rule = { percentile: 0.9, factor: 2 }
+    const fast = Array.from({ length: 5 }, (_, h) => series(h + 10, Array.from({ length: 30 }, (_, i) => pt(i * 30, 10))))
+    const slow = series(20, Array.from({ length: 30 }, (_, i) => pt(i * 30, 200)))
+    const spiky = series(21, [...fast[0]!.points.slice(0, 29), pt(870, 3000)])
+    expect(compareAxis([...fast, slow], false, false, rule).max).toBeGreaterThanOrEqual(200)
+    expect(compareAxis([...fast, spiky], false, false, rule).max).toBeLessThan(100)
+  })
   it('gives a logarithmic axis its lower end', () => {
     const axis = compareAxis([a, b], true)
     expect(axis.min).toBe(10)

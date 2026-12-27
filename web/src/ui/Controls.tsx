@@ -46,7 +46,7 @@ export function Badge({ tone, children, dot = true, class: cls }: { tone: Tone; 
 
 /** A count in a small round label, red when it asks for attention. */
 export function Count({ n, urgent, label }: { n: number; urgent?: boolean; label?: string }) {
-  return <span class={cn('ml-auto rounded-full px-1.5 text-[11px] font-semibold num', urgent ? 'bg-bad-dot text-white' : 'bg-muted text-muted-foreground')} aria-label={label}>{n}</span>
+  return <span class={cn('ml-auto rounded-full px-1.5 text-[11px] font-semibold num', urgent ? 'bg-bad-fill text-white' : 'bg-muted text-muted-foreground')} aria-label={label}>{n}</span>
 }
 
 /** An on/off switch with its label to the right. */
@@ -71,7 +71,7 @@ export function Segmented({ label, options, value, onChange, compact, class: cls
       {options.map((o) => (
         <button key={o.id} type="button" aria-pressed={value === o.id} title={o.title} aria-label={compact && o.short ? o.label : undefined}
           onClick={() => onChange(o.id)}
-          class={cn('h-8 whitespace-nowrap rounded px-3 text-[13px] font-medium transition-colors',
+          class={cn('h-8 min-h-(--control-touch) whitespace-nowrap rounded px-3 text-[13px] font-medium transition-colors',
             value === o.id ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}>
           {compact && o.short ? o.short : o.label}
         </button>
@@ -103,7 +103,7 @@ export function Tabs({ label, tabs, value, onChange, children, class: cls, id }:
           return (
             <button key={tab.id} type="button" role="tab" id={`${base}-${tab.id}`} aria-selected={on} aria-controls={`${base}-panel`} tabIndex={on ? 0 : -1}
               onClick={() => onChange(tab.id)} onKeyDown={(e) => move(e, i)}
-              class={cn('inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors',
+              class={cn('inline-flex min-h-(--control-touch) items-center gap-1.5 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors',
                 on ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
               {tab.label}
               {tab.count !== undefined && <span class="rounded bg-muted px-1.5 text-xs text-muted-foreground num">{tab.count}</span>}

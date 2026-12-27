@@ -91,7 +91,7 @@ describe('the forms of the database, directory and time checks', () => {
     render(<App />)
     const form = await add()
     fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'postgres' } })
-    await screen.findByText(/Its step is at least 300 seconds/)
+    await screen.findByText(/at most once every 300 seconds/)
     fireEvent.click(rung(/Server is ready/))
     fireEvent.click(rung(/Wrong sign-in is refused/))
     fireEvent.input(field(/^Database/), { target: { value: 'app' } })

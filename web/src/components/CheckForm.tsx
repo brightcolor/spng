@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Fragment, type ComponentChildren } from 'preact'
 import { Button, cn } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { Disclosure } from '../ui/Disclosure'
 import { inputClass } from '../ui/Feedback'
 import { api, type Check, type CheckTestResult, type Path, type PathGroup, type PathSelection, type SettingItem, type Target } from '../api'
 import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
@@ -176,7 +177,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     const source = followed(kind, key, depth)
     if (!source) return null
     const v = global(source)
-    return <span class="text-xs font-normal text-muted-foreground">{v === '' ? (key === 'database' ? (kind === 'postgres' ? t('empty: the database is named like the user') : t('empty: no database is opened')) : t('empty: let the system choose')) : t('empty: {value}{unit}', { value: v, unit })}</span>
+    return <span class="text-xs font-normal text-muted-foreground">{v === '' ? (key === 'database' ? (kind === 'postgres' ? t('empty: the database is named like the user') : t('empty: no database is opened')) : t('empty: let the system choose')) : t('empty: {value}{unit}', { value: key === 'lookup' ? (v === 'include' ? t('yes') : t('no')) : v, unit })}</span>
   }
   const set = (key: string, value: string) => { setF({ ...f, [key]: value }); setResult(null) }
   const input = (key: string) => (e: Event) => set(key, (e.currentTarget as HTMLInputElement).value)
@@ -364,7 +365,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     expect: text('expect', kind === 'socket' ? t('Expected in the answer') : t('Expected value'), { placeholder: kind === 'socket' ? '+PONG' : '192.0.2.10' }),
     count: number('count', countLabel, { min: 1, max: login ? (depth === 'reject' ? 5 : 10) : kind === 'tls' || kind === 'socket' ? 20 : 100 }),
     packetSize: number('packetSize', t('Packet size in bytes'), { min: 16, max: 1400 }),
-    lookup: choice('lookup', t('Name lookup in the time'), [follow, { id: 'include', label: t('Counts in the time') }, { id: 'exclude', label: t('Left out of the time') }]),
+    lookup: choice('lookup', t('Count the name lookup into the measured time'), [follow, { id: 'include', label: t('Yes') }, { id: 'exclude', label: t('No') }]),
     ipVersion: choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) }))),
     sourceAddress: text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' }),
     httpVersion: choice('httpVersion', t('HTTP version'), [follow, { id: '1.1', label: 'HTTP/1.1' }, { id: '2', label: 'HTTP/2 (https only)' }]),
@@ -391,9 +392,19 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     return { s, body: editor ? <RequestEditor key={formKey} f={f} set={set} pathPlaceholder="/" /> : grid, hasFields: editor || nodes.length > 0 }
   })
 
+  const sectionsOf = (ids: string[]) => sections.filter((x) => x.hasFields && ids.includes(x.s.id)).map(({ s, body }) => (
+    <fieldset key={s.id} class="space-y-3" aria-label={t(sectionTitle(s.id, kind))}>
+      <legend class="mb-1 text-[13px] font-semibold">{t(sectionTitle(s.id, kind))}</legend>
+      {body}
+    </fieldset>
+  ))
+  // A request and what counts as its answer fill the right column alone; without them the sign-in moves there, and
+  // the connection too when the steps of the service already fill the left one.
+  const long = sections.some((x) => x.hasFields && (x.s.id === 'request' || x.s.id === 'answer'))
+  const leftSections = long ? ['question', 'where', 'signin'] : ladder ? ['question'] : ['question', 'where']
   const title = check ? t('Edit {label}', { label: check.label || labelOf(check) }) : source ? t('Copy of {label}', { label: source.label }) : t('Add check')
   return (
-    <Dialog wide title={title} description={t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')} onClose={onClose}>
+    <Dialog wide="form" title={title} description={t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')} onClose={onClose}>
     <form class="space-y-5" aria-label={t('Check settings')} onSubmit={save} noValidate>
       {adding && (
         <div class="flex flex-wrap items-center gap-2">
@@ -401,6 +412,10 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
           {CHECK_PRESETS.map((p) => <Button size="sm" key={p.id} onClick={() => preset(p.id)}>{t(p.label)}</Button>)}
         </div>
       )}
+      {/* On a wide screen the form has two columns: what is asked on the left, what counts as an answer and how it
+          is measured on the right. */}
+      <div class="grid items-start gap-x-8 gap-y-5 lg:grid-cols-2">
+      <div class="min-w-0 space-y-5">
       <div class="grid gap-4 sm:grid-cols-2">
         {source && (
           <div class="grid content-start gap-1.5 text-sm font-medium">
@@ -413,17 +428,15 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         <div class="grid content-start gap-1.5 text-sm font-medium sm:col-span-2">
           <label for="check-kind">{t('Kind')}</label>
           <select class={inputClass} id="check-kind" value={kind} disabled={!!check || !!source} onChange={(e) => changeKind((e.currentTarget as HTMLSelectElement).value)}>
-            {CHECK_KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
+            {CHECK_KINDS.map((g) => <optgroup key={g.group} label={t(g.group)}>{g.kinds.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}</optgroup>)}
           </select>
         </div>
       </div>
       {ladder && <ServiceLadder kind={kind} ticked={ticked} onToggle={toggle} rejectMin={rejectMin} />}
-      {sections.filter((x) => x.hasFields && x.s.id !== 'measuring').map(({ s, body }) => (
-        <fieldset key={s.id} class="space-y-3" aria-label={t(sectionTitle(s.id, kind))}>
-          <legend class="mb-1 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{t(sectionTitle(s.id, kind))}</legend>
-          {body}
-        </fieldset>
-      ))}
+      {sectionsOf(leftSections)}
+      </div>
+      <div class="min-w-0 space-y-5">
+      {sectionsOf(['where', 'signin', 'request', 'answer'].filter((id) => !leftSections.includes(id)))}
       {picking && (
         <PlacePicker
           value={selection}
@@ -434,10 +447,9 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
           inherited={selectionFrom(app.targets, onHost.id)}
         />
       )}
-      <details class="rounded-lg border" open={!adding}>
-        <summary class="cursor-pointer select-none px-3 py-2 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{t('Measuring')}</summary>
-        <div class="border-t p-3">{sections.find((x) => x.s.id === 'measuring')?.body}</div>
-      </details>
+      <Disclosure title={t('Measuring')} open={!adding} framed><div class="border-t p-4">{sections.find((x) => x.s.id === 'measuring')?.body}</div></Disclosure>
+      </div>
+      </div>
       {rejectOn && (ladder || has('rejectWith')) && (
         <p class="rounded-lg border border-warn/25 bg-warn-soft px-3 py-2 text-[13px] text-warn" role="note">
           {t('Every round is a failed sign-in in the log of the server, and a server or a tool such as fail2ban may block this machine after a few. The step of this check must be at least {seconds} seconds.', { seconds: rejectMin })}{' '}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { api, ApiError, type SeriesResponse, type Target } from '../api'
+import { api, ApiError, type Check, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
 import { Icon } from '../components/Icon'
 import { GraphToolbar } from '../components/GraphToolbar'
@@ -16,31 +16,25 @@ import { labelOf as rangeLabel, useGraphView } from '../graph/useGraphView'
 import { labelOf } from '../checks'
 import { t, tn } from '../i18n'
 import { Button, buttonClass, cn } from '../ui/Button'
-import { Empty, Tabs, TONE_TEXT } from '../ui/Controls'
+import { Empty, Switch, Tabs, TONE_TEXT } from '../ui/Controls'
 import { Dialog } from '../ui/Dialog'
 import { Field, confirmAction, inputClass, toast } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
 import { Page, PageHeader, SectionTitle } from '../ui/Page'
-import { linkClick, navigate } from '../router'
+import { linkClick, navigate, setParam, useSearch } from '../router'
+import { NotFound } from './NotFound'
+import { HostAlarmStrip } from '../components/HostAlarmStrip'
 import { CloneHost } from '../components/CloneHost'
 import { TargetPlaces } from '../components/TargetPlaces'
-import { FolderCard, HostTiles, folderSummary } from '../components/Overview'
-import { FolderGlyph, StateBadge, toneOf } from '../components/Tree'
-import { detailOf, hostLabel, summarize } from '../status'
+import { FolderCard, HostTiles, OverviewRange, folderSummary, useOverviewRange } from '../components/Overview'
+import { FolderGlyph, StateBadge, StateDot, toneOf } from '../components/Tree'
+import { detailOf, hostLabel, stateName, stateOfCheck, summarize } from '../status'
 import { childrenOf, pathOf, targetKey, targetPath, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
   const app = useApp()
   const target = app.targets.find((x) => x.id === id)
-  if (!target) {
-    return (
-      <Page wide>
-        <PageHeader title={t('Not found')} />
-        <Empty title={t('This item does not exist (any more). Pick another one in the list.')}
-          action={<a class={buttonClass('outline')} href="/" onClick={linkClick}>{t('Open the overview')}</a>} />
-      </Page>
-    )
-  }
+  if (!target) return <NotFound title={t('Host or folder not found')} text={t('This item does not exist (any more). It may be in the trash.')} />
   // The key gives every item its own page state, so nothing of the previous one shows up.
   return target.kind === 'folder' ? <FolderView key={target.id} target={target} /> : <HostView key={target.id} target={target} />
 }
@@ -110,6 +104,10 @@ function FolderView({ target }: { target: Target }) {
   const hosts = kids.filter((x) => x.kind === 'host')
   const below = hostsBelow(app.targets, target.id)
   const inside = folderSummary(app.targets, app.checks, target.id)
+  const range = useOverviewRange()
+  // ?below=all also shows the hosts of the subfolders, so a whole site is one page.
+  const deep = new URLSearchParams(useSearch()).get('below') === 'all'
+  const shown = deep ? below.map((id) => app.targets.find((x) => x.id === id)!).filter(Boolean) : hosts
   return (
     <Page wide>
       <PageHeader crumbs={<Crumbs target={target} />} title={target.name} mark={<FolderGlyph state={inside.state} ground="bg-background" />}
@@ -143,10 +141,19 @@ function FolderView({ target }: { target: Target }) {
           <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>
         </section>
       )}
-      {hosts.length > 0 && (
+      {below.length > 0 && (
         <section aria-labelledby="folder-hosts">
-          <SectionTitle id="folder-hosts">{t('Hosts')}</SectionTitle>
-          <HostTiles hosts={hosts} label={t('Hosts in {name}', { name: target.name })} />
+          <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h2 id="folder-hosts" class="text-sm font-semibold">{t('Hosts')}</h2>
+            <p class="text-xs text-muted-foreground">{range.text}</p>
+            <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+              {folders.length > 0 && <Switch label={t('All hosts below')} checked={deep} onChange={(on) => setParam('below', on ? 'all' : null)} />}
+              <OverviewRange value={range.preset} />
+            </div>
+          </div>
+          {shown.length > 0
+            ? <HostTiles hosts={shown} label={t('Hosts in {name}', { name: target.name })} hours={range.hours} showPath={deep} />
+            : <p class="text-muted-foreground">{t('The hosts are in the folders above. Turn on "All hosts below" to see them here.')}</p>}
         </section>
       )}
       </div>
@@ -214,6 +221,24 @@ function EditTarget({ target, mode, onClose }: { target: Target; mode: 'rename' 
       )}
       <div class="mt-3"><Alert error={error} /></div>
     </Dialog>
+  )
+}
+
+/** Every check of the host with its state, above the graph: which one is drawn, and how the others are doing. */
+function CheckSwitch({ checks, value, onChange }: { checks: Check[]; value?: number; onChange: (id: number) => void }) {
+  return (
+    <div role="group" aria-label={t('Check in the graph')} class="flex flex-wrap gap-2">
+      {checks.map((c) => {
+        const state = stateOfCheck(c)
+        const on = c.id === value
+        return (
+          <button key={c.id} type="button" aria-pressed={on} aria-label={`${labelOf(c)}: ${stateName(state)}`} onClick={() => onChange(c.id)}
+            class={cn('inline-flex h-8 min-h-(--control-touch) items-center gap-2 rounded-full border px-3 text-[13px] font-medium transition-colors', on ? 'border-foreground bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:border-input hover:text-foreground')}>
+            <StateDot state={state} />{labelOf(c)}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -290,25 +315,21 @@ function HostView({ target }: { target: Target }) {
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(rangeLabel(id)) }), (ms) => new Date(ms).toLocaleString())
   const step = check?.stepSeconds || app.stepSeconds
-  const select = cn(inputClass, 'h-8 w-auto py-0 pr-8 text-[13px]')
   const toolbar = (
     <GraphToolbar gv={gv} heading={heading}>
-      {hostChecks.length > 1 && (
-        <label class="flex items-center gap-2 text-[13px] text-muted-foreground">{t('Check')}
-          <select class={select} value={String(check?.id ?? '')} onChange={(e) => gv.show(gv.view, { extra: { check: e.currentTarget.value } })}>
-            {hostChecks.map((c) => <option key={c.id} value={String(c.id)}>{labelOf(c)}</option>)}
-          </select>
-        </label>
-      )}
       {measured.length > 1 && picked && (
         <a class={buttonClass('outline', 'sm')} href={`${here}?check=${check?.id ?? ''}`} onClick={linkClick}>{t('All places')}</a>
       )}
     </GraphToolbar>
   )
+  // With the server as the only place there is nothing to compare or choose; the page Satellites adds a second one.
+  const [secondPlace, setSecondPlace] = useState(false)
+  useEffect(() => { api.paths().then((r) => setSecondPlace(r.paths.length > 1 || r.groups.length > 0)).catch(() => undefined) }, [])
+  const manyPlaces = secondPlace || hostChecks.some((c) => (c.paths ?? []).length > 1)
   const tabs = [
     { id: 'graph', label: t('Graph') },
     { id: 'checks', label: t('Checks'), count: hostChecks.length },
-    { id: 'places', label: t('Measured from') },
+    ...(manyPlaces || tab === 'places' ? [{ id: 'places', label: t('Measured from') }] : []),
     { id: 'traces', label: t('Traces') },
   ]
   return (
@@ -326,11 +347,13 @@ function HostView({ target }: { target: Target }) {
       </PageHeader>
       <div role="tabpanel" id={`host-${target.id}-panel`} aria-labelledby={`host-${target.id}-${tab}`} class="space-y-4">
         {tab === 'graph' && <>
+          <HostAlarmStrip alarms={app.alarms.filter((a) => a.targetId === target.id)} here={here} />
           {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
           {data?.notice && <Alert error={data.notice} kind="warning" />}
           <Alert error={error} />
+          {hostChecks.length > 1 && <CheckSwitch checks={hostChecks} value={check?.id} onChange={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />}
           {all ? (
-            <CompareGraph toolbar={toolbar} series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths smoke={smoke}
+            <CompareGraph toolbar={toolbar} series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths smoke={smoke} top={app.graphTop}
               onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
               onZoom={(from, to) => show({ from, to })} onZoomBy={gv.zoomBy} onPan={gv.pan} onReset={gv.reset} />
           ) : <SmokeGraph
@@ -342,7 +365,7 @@ function HostView({ target }: { target: Target }) {
             from={bounds.from}
             to={bounds.to}
             stepSeconds={stepSeconds}
-            lossSteps={app.lossSteps}
+            lossSteps={app.lossSteps} top={app.graphTop}
             probe={data?.probe}
             logScale={log}
             showSmoke={smoke}

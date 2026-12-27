@@ -1,7 +1,7 @@
 # The graph and its tools
 
 The tab **Graph** of every host shows the smoke graph in a frame with its toolbar on top and the numbers of the range
-below it. A host with several checks or places gets a choice for each in the toolbar.
+below it. A host with several checks has a button for each above the graph; several places are chosen in the toolbar.
 
 The graph grows with the height of the window (`--graph-height` in `web/src/ui/theme.css`, between 11rem and 44rem)
 and with the width of the screen up to `--page-max-wide`. On a narrow screen or in a low window the switches
@@ -19,8 +19,20 @@ of the toolbar.
 - **Outages.** A tinted column marks rounds without any answer, and the line breaks there.
 - **Gaps.** The line also breaks where rounds are missing. A part of the range that was measured with a longer interval
   than today keeps its line, as soon as three distances between rounds in a row are about the same.
+- **Top of the graph.** A few very slow answers do not flatten the rest. The slowest answers of the rounds are sorted, the
+  one at `graph.top_percentile` counts, and the graph reaches `graph.top_factor_percent` of it. An answer above the graph
+  gets a small triangle at the upper edge, and the legend names the slowest one. When no answer sticks out, the graph
+  ends just above the slowest one. The logarithmic scale always shows every answer. (Since version @@VERSION@@.)
 - **Logarithmic scale.** The switch **Logarithmic scale** spreads small latencies apart when a few values are far
   larger than the rest.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `graph.top_percentile` | 95 | The percentile of the slowest answers that sets the top of the graph, from 50 to 100. 100 shows every answer. |
+| `graph.top_factor_percent` | 200 | How far the graph reaches above that answer, in percent of it: 200 means twice as high. |
+
+A host with several checks has a row of buttons above the graph, one per check with its state; the pressed one is the
+check in the graph. The question mark in the toolbar lists what the mouse and the keys do.
 
 ## Where the time goes
 
@@ -62,9 +74,11 @@ its own color on shared axes, so that a slow link and a fast one can be read aga
 - **Table.** Under the graph every host has a row with average, highest, lowest and latest median and the packet
   loss of the range. The checkbox in the row switches the line on or off (the axis adapts), the cross takes the host
   out of the comparison. The search above the list finds a host by name or address.
-- **Loss.** A round with lost packets gets a short mark in the lowest lane of the graph (one lane per host) and, when
-  the rounds lie far apart, a hollow ring on the line. A round without any answer is a faint column in the host's
-  color and breaks the line.
+- **Loss.** Every host has a lane in its color at the bottom of the graph. A round with lost packets is a short mark in
+  it and, when the rounds lie far apart, a hollow ring on the line. Rounds without any answer fill the lane and break
+  the line, so the lane shows which host was down and for how long.
+- **Colors.** The lines are blue, violet and pink; green, amber and red stay with the states. The colors were checked for
+  contrast on both grounds and for the common kinds of color blindness.
 - **Tools.** The range tools, the logarithmic scale, zoom by dragging, keyboard, Ctrl+wheel, links and PNG export work
   as on a host page. The smoke is left out, because the bands of several hosts would hide each other.
 - **Hover.** The tooltip lists the value of every visible host at the time under the pointer.

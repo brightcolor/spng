@@ -29,6 +29,20 @@ describe('rankItems', () => {
     expect(rankItems('198.51', items).map((x) => x.id)).toEqual(['c'])
   })
 
+  it('finds letters in the middle of a word after those at its start', () => {
+    const list = [{ text: 'Backup server' }, { text: 'Uplink' }, { text: 'Linux box' }]
+    expect(rankItems('lin', list).map((x) => x.text)).toEqual(['Linux box', 'Uplink'])
+  })
+
+  it('ignores scattered letters and never abbreviates an address', () => {
+    expect(rankItems('sat', [{ text: 'Site status' }, { text: 'Satellites' }]).map((x) => x.text)).toEqual(['Satellites'])
+    expect(rankItems('12', [{ text: 'Router', hint: '10.0.0.2' }])).toEqual([])
+  })
+
+  it('needs every word that was typed', () => {
+    expect(rankItems('core 10.1', [{ text: 'core switch', hint: '10.1.0.2' }, { text: 'core router', hint: '10.2.0.1' }]).map((x) => x.text)).toEqual(['core switch'])
+  })
+
   it('drops items without a match', () => {
     expect(rankItems('zzz', items)).toEqual([])
   })

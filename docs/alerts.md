@@ -2,7 +2,8 @@
 
 Smokeping-ng checks every finished round of every check (ping, TCP, HTTP and DNS, see [checks.md](checks.md)) against your alert rules. When a rule fires, the
 alarm shows up on the **Alarms** page, as a red notice above every page and as a marker in the tree of hosts. On a
-phone the notice takes one line with the number of alarms; wider screens name the hosts as well. The
+phone the notice takes one line with the number of hosts; wider screens name them as well. The page lists what is active
+now first, one card per host with all of its alarms, then the rules, the channels and the history. The
 history keeps every alarm that started and ended.
 
 ## A rule in plain words

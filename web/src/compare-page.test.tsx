@@ -59,14 +59,14 @@ describe('compare page', () => {
     open('/compare')
     render(<App />)
     expect(await screen.findByText('Pick the hosts to compare')).toBeTruthy()
-    expect(await screen.findByRole('checkbox', { name: 'Offices / router' })).toBeTruthy()
+    expect(await screen.findByRole('checkbox', { name: /^router ?Offices$/ })).toBeTruthy()
   })
 
   it('keeps the list of hosts open while hosts are ticked one after another', async () => {
     serve()
     open('/compare')
     render(<App />)
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Offices / router' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: /^router ?Offices$/ }))
     await waitFor(() => expect(location.search).toContain('hosts=2'))
     expect(screen.getByRole('checkbox', { name: 'cloud' })).toBeTruthy()
   })

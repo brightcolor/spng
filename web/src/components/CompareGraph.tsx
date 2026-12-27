@@ -4,7 +4,7 @@ import { MARGIN, readPalette, type Plot } from '../graph/draw'
 import { drawCompare } from '../graph/drawCompare'
 import { downloadCanvas, renderCompareImage } from '../graph/export'
 import { fmtLoss, fmtMs, imageFileName } from '../graph/legend'
-import { computeStats } from '../graph/math'
+import { computeStats, type TopRule } from '../graph/math'
 import { useGraphCanvas } from '../graph/useGraphCanvas'
 import { t } from '../i18n'
 import { buttonClass, cn } from '../ui/Button'
@@ -17,6 +17,8 @@ interface Props {
   from: number
   to: number
   logScale?: boolean
+  /** What sets the top of the linear scale; without it the slowest median does. */
+  top?: TopRule
   rangeText: string
   onToggle: (id: number) => void
   /** Removes a line from the comparison; without it the legend has no remove column. */
@@ -36,7 +38,7 @@ interface Props {
 const fmtTime = (ms: number) => new Date(ms).toLocaleString()
 
 /** Several hosts in one graph: a median line per host, a legend table with numbers and switches per host. */
-export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, paths, smoke, onZoom, onZoomBy, onPan, onReset, toolbar }: Props) {
+export function CompareGraph({ series, from, to, logScale, top, rangeText, onToggle, onRemove, paths, smoke, onZoom, onZoomBy, onPan, onReset, toolbar }: Props) {
   const [hoverMs, setHoverMs] = useState<number | null>(null)
   const gc = useGraphCanvas({
     from, to, onZoom, onZoomBy, onPan, onReset,
@@ -54,8 +56,8 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
     const c = canvas.current
     const ctx = c?.getContext('2d')
     if (!c || !ctx) return
-    plot.current = drawCompare(ctx, series, { width: size.w, height: size.h, dpr: gc.fit(c), from, to, palette: readPalette(c), logScale, smoke })
-  }, [series, from, to, size, theme, logScale, smoke])
+    plot.current = drawCompare(ctx, series, { width: size.w, height: size.h, dpr: gc.fit(c), from, to, palette: readPalette(c), logScale, smoke, top })
+  }, [series, from, to, size, theme, logScale, smoke, top])
 
   useEffect(() => {
     const p = plot.current
@@ -88,7 +90,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
         text: `${s.name}:  ${t('average')} ${fmtMs(st?.avg ?? null)}   ·   ${t('highest')} ${fmtMs(st?.medianMax ?? null)}   ·   ${t('lowest')} ${fmtMs(st?.medianMin ?? null)}   ·   ${t('now')} ${fmtMs(st?.current ?? null)}   ·   ${t('Packet loss')} ${fmtLoss(st?.loss ?? null)}`,
       }
     })
-    const image = renderCompareImage(series, { from, to, palette: readPalette(c), logScale, smoke }, { title: t('Comparison'), rangeText, lines })
+    const image = renderCompareImage(series, { from, to, palette: readPalette(c), logScale, smoke, top }, { title: t('Comparison'), rangeText, lines })
     downloadCanvas(image, imageFileName('comparison', from, to))
   }
 
@@ -174,9 +176,8 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
     <p class="mt-3 flex flex-wrap items-start gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span class="max-w-prose">
         {paths
-          ? (alone ? t('The grey smoke around the line shows how widely the rounds of this place scatter. Switch another place on in the table to compare again.') : t('The lines show the median round trip time of every place. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.') + ' ' + t('Switch all places but one off in the table to see its smoke.'))
-          : t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}
-        {onZoom ? ' ' + t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.') : ''}
+          ? (alone ? t('The grey smoke around the line shows how widely the rounds of this place scatter. Switch another place on in the table to compare again.') : t('The lines show the median round trip time of every place. The lanes at the bottom belong to one line each: a short mark is a round with lost packets, a filled stretch a time without answers.') + ' ' + t('Switch all places but one off in the table to see its smoke.'))
+          : t('The lines show the median round trip time of every host. The lanes at the bottom belong to one line each: a short mark is a round with lost packets, a filled stretch a time without answers.')}
       </span>
       <button type="button" class="touch-area ml-auto inline-flex items-center gap-1 font-medium text-foreground hover:underline" onClick={saveImage}><Icon name="download" class="size-3.5" />{t('Save as image')}</button>
     </p>
