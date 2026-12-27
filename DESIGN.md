@@ -26,6 +26,7 @@ colors:
   warn-soft: "#fdf3e3"
   bad: "#b91c1c"
   bad-dot: "#dc2626"
+  bad-fill: "#dc2626"
   bad-soft: "#fdecec"
   none: "#6b7280"
   none-dot: "#a1a1aa"
@@ -107,7 +108,7 @@ components:
     rounded: "{rounded.control}"
     height: "2.25rem"
   button-destructive:
-    backgroundColor: "{colors.bad-dot}"
+    backgroundColor: "{colors.bad-fill}"
     textColor: "#ffffff"
     rounded: "{rounded.control}"
     height: "2.25rem"
@@ -124,7 +125,7 @@ components:
     rounded: "{rounded.pill}"
     height: "1.75rem"
   count:
-    backgroundColor: "{colors.bad-dot}"
+    backgroundColor: "{colors.bad-fill}"
     textColor: "#ffffff"
     rounded: "{rounded.pill}"
 ---
@@ -164,10 +165,12 @@ Every colour is a custom property in `web/src/ui/theme.css`, mapped to Tailwind 
 
 ### State
 - **ok, warn, bad, none:** text in the colour of a state; each has a `-dot` for the mark and a `-soft` for tinted grounds (banners, chips, badges).
+- **bad-fill:** a red area that carries white text (counts, the button that deletes). It is the same red in light and dark and holds 4.5 to 1 against white; `theme.test.ts` checks it.
 - **Graph tokens (`--graph-*`):** the canvas of the smoke graph. `readPalette` in `web/src/graph/draw.ts` reads them by name; the loss colours of the median line come from the server settings.
 
 ### Rules
-- **One blue.** Brand blue is the only hue beyond black and the state colours.
+- **One blue.** Brand blue is the only hue of the interface beyond black and the state colours.
+- **Lines of a comparison.** `COMPARE_COLORS` in `web/src/defaults.ts` holds eight blues, violets and pinks in a fixed order, checked for contrast on both grounds and for colour blindness. They mark hosts and places in graphs and nothing else.
 - **State colours report state.** Green, amber and red appear where they report a state, a result or a warning.
 - **Tokens only.** Components use the Tailwind names of the tokens (`bg-card`, `text-muted-foreground`, `bg-bad-soft`); raw hex values live in `theme.css` alone.
 
@@ -187,11 +190,13 @@ Headings, labels and buttons are written in sentence case.
 
 ## Layout
 
-The shell is a sidebar of 16rem beside the content. The sidebar holds, top to bottom: the BrandMark with the product name, the search button with Ctrl K, the page navigation with the red alarm count, the "Hosts and folders" header with Add host, New folder and Import, the filter field, the tree, the state legend, and the account row with the account menu.
+The shell is a sidebar of 16rem beside the content. The sidebar holds, top to bottom: the BrandMark with the product name, the search button with Ctrl K, the page navigation (Overview, Alarms with the red count of hosts, Compare, Satellites, Settings), the "Hosts and folders" header with Add host, New folder and Import, the filter field, the tree, the state legend, the trash, and the account row with the account menu.
 
-Below the `lg` breakpoint the sidebar becomes a drawer over a scrim, opened from a sticky header that also carries search and the alarm count. From `2xl` on the sidebar is 18rem wide. The tree in it is one stop for the Tab key; the arrow keys move between its rows.
+Below the `lg` breakpoint the sidebar becomes a drawer over a scrim, opened from a sticky header that also carries search and the count of hosts with an alarm. The drawer takes the focus, the page behind it is inert, and Escape closes it and gives the focus back to the menu button. From `2xl` on the sidebar is 18rem wide. The tree in it is one stop for the Tab key; the arrow keys move between its rows.
 
-Pages sit in `Page` (`web/src/ui/Page.tsx`) with 1.5rem side padding. Pages of text and forms hold to `--page-max` (1400px); pages of graphs and cards (overview, folder, host, Compare) pass `wide` and use the screen up to `--page-max-wide` (2400px). Each page starts with `PageHeader`: breadcrumbs, title, a muted line, actions on the right, a hairline below; the header also names the page in the browser tab. Sections are 2rem apart; cards sit in grids with a 1rem gap and take as many columns as fit (`--card-min`, `--card-min-large`, `--row-min`).
+Pages sit in `Page` (`web/src/ui/Page.tsx`) with 1.5rem side padding. Pages of text hold to `--page-max` (1400px); a form inside a page holds to `--form-max` (48rem), lists and tables use the page; pages of graphs and cards (overview, folder, host, Compare) pass `wide` and use the screen up to `--page-max-wide` (2400px). Each page starts with `PageHeader`: breadcrumbs, title, a muted line, actions on the right, a hairline below; the header also names the page in the browser tab. Sections are 2rem apart; cards sit in grids with a 1rem gap and take as many columns as fit (`--card-min`, `--card-min-large`, `--row-min`).
+
+Controls are 2.25rem or 2rem high. On a narrow screen `--control-touch` raises buttons, tabs, chips, navigation and tree rows to 44px.
 
 The main graph is `--graph-height` tall: it grows with the height of the window between 11rem and 44rem. The `short` variant (a window up to 30rem high) lets the sticky header scroll away and tightens the page header, so the content keeps the screen. The layout values above are custom properties next to the colours in `theme.css`.
 
@@ -210,8 +215,9 @@ The components live in `web/src/ui/` and are built on Preact with native element
 - **Button** (`Button.tsx`): variants default, outline, ghost, secondary, destructive; sizes sm, md, icon, icon-sm. `buttonClass()` gives the same look to links.
 - **Controls** (`Controls.tsx`): `Dot`, `Badge`, `Count`, `Switch` (role switch), `Segmented` (pressed buttons in a group), `Tabs` (arrow keys, Home, End), `Kbd`, `Skeleton`, `Card`, `Empty`.
 - **Menu and Popover** (`Menu.tsx`): a trigger with `aria-haspopup`, arrow keys, Home and End, Escape returns focus to the trigger.
-- **Dialog** (`Dialog.tsx`): native `<dialog>` with `showModal`, always in the middle of the screen, with a title, an optional description, a footer, an optional form. `wide` gives longer forms and lists more room; title and actions stay while the body scrolls. Forms never open as a panel from the side. A click beside the dialog closes it while nothing was typed; afterwards only its buttons and Escape do. Closing returns the focus to the control that opened it.
+- **Dialog** (`Dialog.tsx`): native `<dialog>` with `showModal`, always in the middle of the screen, with a title, an optional description, a footer, an optional form. `wide` gives longer forms and lists more room, `wide="form"` two columns from the `lg` breakpoint on; title and actions stay while the body scrolls. Forms never open as a panel from the side. A click beside the dialog closes it while nothing was typed; afterwards only its buttons and Escape do. Closing returns the focus to the control that opened it.
 - **Feedback** (`Feedback.tsx`): `confirmAction` (with type-to-confirm for deletions that take hosts with them), `toast` (errors stay until closed, others close after `TOAST_SECONDS`), `Field`, `CopyField`, `inputClass`.
+- **Disclosure** (`Disclosure.tsx`): the one way to fold content: an arrow that turns, a title, an optional note. `framed` draws the card around it.
 - **Page** (`Page.tsx`): `Page`, `PageHeader`, `SectionTitle`.
 
 ### Host card
@@ -220,11 +226,22 @@ A card with the state dot, name, folder and address on the left, the median and 
 ### Host row
 The short form of the card for long lists: state dot, name, folder and address, median and loss in one row without a graph.
 
+A host that is down shows for how long in place of the median.
+
+### Host page
+Title, state in words and tabs. While an alarm is active, a strip above the graph names the rule, since when, and links to the rule and the newest path trace (`HostAlarmStrip`). A host with several checks has a row of round buttons, each with the state of its check; the pressed one is in the graph. The graph toolbar carries the ranges, the scale, the smoke, a question mark with mouse and keys, and the link.
+
+### Channel form
+A service is chosen first, then its own fields appear (`web/src/channels.ts`). An address typed by hand is the last choice, "Other service".
+
+### Not found
+`NotFound` is the one page for an address that leads nowhere and for a host or folder that is gone: what happened, why, and a button to the overview.
+
 ### Folder or host
 A host is a state mark and its name. A folder is the filled folder symbol with the worst state of its hosts as a mark at its corner, its name set stronger (`FolderGlyph`). The same pair appears in the sidebar, the search, the folder cards and the folder page title. A folder card sits on the sidebar ground, names the worst hosts in trouble and ends with a chevron; it never carries a graph.
 
 ### Overview
-State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now" as large cards, then the folders, then "Answer cleanly" and "No data or off" as small cards or, with the view "Compact", as host rows. A narrow screen starts with Compact, a wide one with Graphs; the choice is remembered. Folder pages list subfolders above hosts; the line under the name of a folder gives every count the colour of its own state.
+State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now", then the folders, then "Answer cleanly" and "No data or off". The view "Graphs" shows cards, larger ones for problems; the view "Compact" shows every host as a row. A host that was silent for the whole range has the sentence "no answers since …" in place of its graph. A narrow screen starts with Compact, a wide one with Graphs; the choice is remembered. Folder pages list subfolders above hosts; the line under the name of a folder gives every count the colour of its own state.
 
 ### Trash
 Deleted folders, hosts and checks share one list: symbol, name, what comes back with it and where it was. "Restore" is the plain button, "Delete for good" the quiet red one behind a confirmation. Deleting something that lands here needs no typed name.
@@ -233,7 +250,7 @@ Deleted folders, hosts and checks share one list: symbol, name, what comes back 
 A satellite is a card that says how far its setup is in three numbered steps (install, connected, choose what it measures); finished steps turn into ticks, and a working satellite keeps only its state line and controls. The commands appear inside step 1, one system at a time, wrapped so they can be read before running. A small picture explains who connects to whom; it is open while there is no satellite.
 
 ### Command palette
-A dialog with a combobox: hosts with their state and numbers, folders, pages and actions, ranked by word starts. Ctrl K or `/` opens it, `?` shows the keyboard shortcuts.
+A dialog with a combobox: hosts with their state and numbers, folders, pages and actions, ranked by word starts; first letters of words match as a last resort. Ctrl K or `/` opens it, `?` shows the keyboard shortcuts.
 
 ## Do's and Don'ts
 

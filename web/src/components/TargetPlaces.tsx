@@ -35,7 +35,7 @@ export function TargetPlaces({ target, empty = null, framed = false }: { target:
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
   return (
-    <section class={cn('max-w-3xl space-y-4', framed ? 'rounded-xl border bg-card p-5' : 'mt-6 border-t pt-5')}>
+    <section class={cn('max-w-(--form-max) space-y-4', framed ? 'rounded-xl border bg-card p-5' : 'mt-6 border-t pt-5')}>
       <PlacePicker
         value={value}
         onChange={(next) => { setValue(next); setSaved(false) }}

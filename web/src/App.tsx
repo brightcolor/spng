@@ -1,5 +1,6 @@
 import { Component } from 'preact'
-import { useCallback, useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { byHost } from './alarms'
 import { api, ApiError, onUnauthenticated, type ActiveAlert, type Check, type Target, type User } from './api'
 import { AddHost } from './components/AddHost'
 import { NewFolder } from './components/NewFolder'
@@ -17,7 +18,7 @@ import { StaleNotice } from './components/StaleNotice'
 import { Overview } from './pages/Overview'
 import { NotFound } from './pages/NotFound'
 import { StateLegend, Tree } from './components/Tree'
-import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, PAGE_PRELOAD_DELAY_MS, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
+import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, FALLBACK_TOP_FACTOR_PERCENT, FALLBACK_TOP_PERCENTILE, PAGE_PRELOAD_DELAY_MS, SIDEBAR_QUERY, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
 import { parseLossSteps } from './graph/math'
 import { setLanguage, t, tn } from './i18n'
 import { lazyPage } from './lazy'
@@ -113,6 +114,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const [targets, setTargets] = useState<Target[]>([])
   const [checks, setChecks] = useState<Check[]>([])
   const [lossSteps, setLossSteps] = useState(parseLossSteps(FALLBACK_LOSS_STEPS))
+  const [graphTop, setGraphTop] = useState({ percentile: FALLBACK_TOP_PERCENTILE / 100, factor: FALLBACK_TOP_FACTOR_PERCENT / 100 })
   const [stepSeconds, setStepSeconds] = useState(FALLBACK_STEP_SECONDS)
   const [overviewHours, setOverviewHours] = useState(FALLBACK_OVERVIEW_HOURS)
   const [error, setError] = useState<unknown>(null)
@@ -148,6 +150,9 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       const value = (key: string) => r.settings.find((s) => s.key === key)?.value ?? ''
       const steps = parseLossSteps(value('graph.loss_color_steps'))
       if (steps.length) setLossSteps(steps)
+      const percentile = Number(value('graph.top_percentile')) || FALLBACK_TOP_PERCENTILE
+      const factor = Number(value('graph.top_factor_percent')) || FALLBACK_TOP_FACTOR_PERCENT
+      setGraphTop({ percentile: percentile / 100, factor: factor / 100 })
       const step = Number(value('check.step_seconds'))
       if (step > 0) setStepSeconds(step)
       const hours = Number(value('graph.default_range_hours'))
@@ -170,6 +175,26 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     }
   }, [reload, reloadSettings])
   useEffect(() => setMenu(false), [path])
+  // The menu of a phone is a layer over the page: it takes the focus, Escape closes it, and the page behind it rests.
+  const drawer = useRef<HTMLElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!menu) return
+    drawer.current?.querySelector<HTMLElement>('a, button')?.focus()
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); setMenu(false) } }
+    // A window that grows past the breakpoint shows the menu beside the page: nothing is a layer any more.
+    const wide = matchMedia(SIDEBAR_QUERY)
+    const grown = () => { if (wide.matches) setMenu(false) }
+    document.addEventListener('keydown', key)
+    wide.addEventListener('change', grown)
+    return () => {
+      document.removeEventListener('keydown', key)
+      wide.removeEventListener('change', grown)
+      // Only now, with the page awake again, can the button take the focus back.
+      const now = document.activeElement
+      if (now === document.body || drawer.current?.contains(now)) menuButton.current?.focus()
+    }
+  }, [menu])
 
   // /targets/<public ID>; a number from a link of an older version still finds its item.
   const match = /^\/targets\/([a-z0-9]+)\/?$/.exec(path)
@@ -220,12 +245,14 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
 
   const pages: Array<{ href: string; icon: IconName; text: string }> = [
     { href: '/', icon: 'overview', text: t('Overview') },
+    { href: '/alerts', icon: 'alarms', text: t('Alarms') },
     { href: '/compare', icon: 'compare', text: t('Compare') },
     { href: '/satellites', icon: 'paths', text: t('Satellites') },
-    { href: '/alerts', icon: 'alarms', text: t('Alarms') },
-    { href: '/trash', icon: 'trash', text: t('Trash') },
     { href: '/settings', icon: 'settings', text: t('Settings') },
   ]
+  // The trash belongs to the hosts and folders and sits below their tree.
+  const trash = { href: '/trash', icon: 'trash' as IconName, text: t('Trash') }
+  const alarmed = byHost(alarms).length
   const actions: PaletteAction[] = [
     { id: 'add', text: t('Add host'), icon: 'plus', run: () => setAdd({ parentId: selectedFolder }) },
     { id: 'folder', text: t('New folder'), icon: 'folder-plus', run: () => setNewFolder(selectedFolder) },
@@ -234,20 +261,20 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     { id: 'account', text: t('Account'), icon: 'lock', run: () => navigate('/account') },
     { id: 'keys', text: t('Keyboard shortcuts'), icon: 'keyboard', keys: '?', run: () => setKeysHelp(true) },
   ]
-  const nav = pages.map((p) => {
+  const navLink = (p: { href: string; icon: IconName; text: string }) => {
     const on = p.href === '/' ? path === '/' : path.startsWith(p.href)
     return (
       <a key={p.href} href={p.href} onClick={linkClick} aria-current={on ? 'page' : undefined}
-        class={cn('flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px]', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
+        class={cn('flex h-8 min-h-(--control-touch) items-center gap-2.5 rounded-md px-2 text-[13px]', on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground')}>
         <Icon name={p.icon} />{p.text}
-        {p.href === '/alerts' && alarms.length > 0 && <Count n={alarms.length} urgent label={t('{count} active', { count: alarms.length })} />}
+        {p.href === '/alerts' && alarmed > 0 && <Count n={alarmed} urgent label={tn(alarmed, '{n} host with an active alarm', '{n} hosts with an active alarm', { n: alarmed })} />}
       </a>
     )
-  })
+  }
   const searchButton = (
     <button type="button" onClick={() => setPalette(true)}
-      class="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-[13px] text-muted-foreground shadow-xs hover:text-foreground">
-      <Icon name="search" />{t('Search')}<span class="ml-auto"><Kbd>Ctrl K</Kbd></span>
+      class="flex h-9 min-h-(--control-touch) w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-[13px] text-muted-foreground shadow-xs hover:text-foreground">
+      <Icon name="search" />{t('Search')}<span class="ml-auto max-md:hidden pointer-coarse:hidden"><Kbd>Ctrl K</Kbd></span>
     </button>
   )
   const themeItem = (id: string, label: string, icon: IconName) => ({ label, icon: theme === id ? 'check' as IconName : icon, onSelect: () => chooseTheme(id) })
@@ -263,24 +290,24 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else if (path === '/import/measurements') page = <ImportMeasurements />
   else if (match) page = <TargetDetail id={selected} />
   else if (path === '/') page = <Overview />
-  else page = <NotFound path={path} />
+  else page = <NotFound title={t('Page not found')} text={t('No page answers to the address {path}.', { path })} />
 
   return (
-    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, reloadSettings, openAdd: (parentId = 0) => setAdd({ parentId }), openNewFolder: (parentId = 0) => setNewFolder(parentId), signOut: onSignOut }}>
+    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, graphTop, stepSeconds, overviewHours, loaded, reload, reloadSettings, openAdd: (parentId = 0) => setAdd({ parentId }), openNewFolder: (parentId = 0) => setNewFolder(parentId), openKeys: () => setKeysHelp(true), signOut: onSignOut }}>
       <a class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[70] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground" href="#main">{t('Skip to content')}</a>
       <div class="flex min-h-dvh">
-        <aside id="sidebar" class={cn('fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r bg-sidebar transition-transform lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0 2xl:w-72',
-          menu ? 'translate-x-0 shadow-xl' : '-translate-x-full')}>
+        <aside id="sidebar" ref={drawer} class={cn('fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r bg-sidebar transition-transform lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0 2xl:w-72',
+          menu ? 'translate-x-0 shadow-xl' : '-translate-x-full max-lg:invisible')}>
           <div class="flex h-14 shrink-0 items-center gap-2 px-4">
             <a href="/" class="flex items-center gap-2 font-semibold" onClick={linkClick}><BrandMark />Smokeping-ng</a>
           </div>
           <div class="px-3">{searchButton}</div>
-          <nav id="topnav" aria-label={t('Pages')} class="space-y-0.5 px-3 pt-3">{nav}</nav>
+          <nav id="topnav" aria-label={t('Pages')} class="space-y-0.5 px-3 pt-3">{pages.map(navLink)}</nav>
           <div class="mt-5 flex items-center gap-0.5 pl-5 pr-3">
             <p class="flex-1 text-xs font-medium text-muted-foreground" aria-hidden="true">{t('Hosts and folders')}</p>
-            <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('Add host')} title={t('Add host')} onClick={() => setAdd({ parentId: selectedFolder })}><Icon name="plus" /></button>
-            <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('New folder')} title={t('New folder')} onClick={() => setNewFolder(selectedFolder)}><Icon name="folder-plus" /></button>
-            <a href="/import" onClick={linkClick} class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('Import many hosts')} title={t('Import many hosts')}
+            <button type="button" class={buttonClass('ghost', 'icon-sm')} aria-label={t('Add host')} title={t('Add host')} onClick={() => setAdd({ parentId: selectedFolder })}><Icon name="plus" /></button>
+            <button type="button" class={buttonClass('ghost', 'icon-sm')} aria-label={t('New folder')} title={t('New folder')} onClick={() => setNewFolder(selectedFolder)}><Icon name="folder-plus" /></button>
+            <a href="/import" onClick={linkClick} class={buttonClass('ghost', 'icon-sm')} aria-label={t('Import many hosts')} title={t('Import many hosts')}
               aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}><Icon name="import" /></a>
           </div>
           <div class="px-3"><Alert error={error} /></div>
@@ -288,13 +315,14 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
             {loaded && <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} stepSeconds={stepSeconds} onPlace={(id, parentId, index) => void place(id, parentId, index)} />}
             {targets.length > 0 && <StateLegend />}
           </div>
+          <div class="px-3 pb-2">{navLink(trash)}</div>
           <div class="flex shrink-0 items-center gap-2 border-t p-3">
             <span class="grid size-8 place-items-center rounded-full bg-muted text-xs font-semibold uppercase" aria-hidden="true">{user.name.slice(0, 2)}</span>
             <div class="min-w-0 flex-1 leading-tight">
               <p class="truncate text-[13px] font-medium" title={user.name}>{user.name}</p>
               <p class="truncate text-xs text-muted-foreground">Smokeping-ng {version}</p>
             </div>
-            <Menu label={t('Account and display')} icon="settings" align="end" class="[&_[role=menu]]:bottom-full [&_[role=menu]]:top-auto [&_[role=menu]]:mb-1" items={[
+            <Menu label={t('Account and display')} icon="user" align="end" class="[&_[role=menu]]:bottom-full [&_[role=menu]]:top-auto [&_[role=menu]]:mb-1" items={[
               themeItem('light', t('Light'), 'sun'), themeItem('dark', t('Dark'), 'moon'), themeItem('', t('Like the system'), 'monitor'),
               'separator',
               { label: t('Account'), icon: 'lock', onSelect: () => navigate('/account') },
@@ -305,17 +333,18 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
           </div>
         </aside>
         {menu && <button type="button" class="fixed inset-0 z-30 bg-backdrop lg:hidden" aria-label={t('Close the menu')} onClick={() => setMenu(false)} />}
-        <div class="flex min-w-0 flex-1 flex-col">
+        <div class="flex min-w-0 flex-1 flex-col" inert={menu}>
           <header class="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur short:static lg:hidden">
-            <button type="button" class={buttonClass('ghost', 'icon')} aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}><Icon name="menu" /><span class="sr-only">{t('Menu')}</span></button>
+            <button type="button" class={buttonClass('ghost', 'icon')} ref={menuButton} aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}><Icon name="menu" /><span class="sr-only">{t('Menu')}</span></button>
             <a href="/" class="flex min-w-0 items-center gap-2 font-semibold" onClick={linkClick}><BrandMark /><span class="truncate">Smokeping-ng</span></a>
             <span class="ml-auto" />
             <button type="button" class={buttonClass('ghost', 'icon')} onClick={() => setPalette(true)}><Icon name="search" /><span class="sr-only">{t('Search')}</span></button>
-            {alarms.length > 0 && <a href="/alerts" class={buttonClass('ghost', 'sm', 'text-bad')} onClick={linkClick} aria-label={tn(alarms.length, '{n} alarm active', '{n} alarms active', { n: alarms.length })}><Icon name="alarms" /><span aria-hidden="true" class="num">{alarms.length}</span></a>}
+            {alarmed > 0 && <a href="/alerts" class={buttonClass('ghost', 'sm', 'text-bad')} onClick={linkClick} aria-label={tn(alarmed, '{n} host with an active alarm', '{n} hosts with an active alarm', { n: alarmed })}><Icon name="alarms" /><span aria-hidden="true" class="num">{alarmed}</span></a>}
           </header>
           <main id="main" tabIndex={-1} class="min-w-0 flex-1 outline-none">
             <StaleNotice error={lost} since={freshAt} onRetry={() => void reload()} />
-            <AlarmNotice alarms={alarms} targets={targets} />
+            {/* The page Alarms shows the same hosts with their alarms right below. */}
+            {path !== '/alerts' && <AlarmNotice alarms={alarms} targets={targets} />}
             <MeasuringNotice problems={problems} />
             {page}
           </main>
@@ -323,7 +352,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       </div>
       {add && <AddHost parentId={add.parentId} onClose={() => setAdd(null)} />}
       {newFolder !== null && <NewFolder parentId={newFolder} onClose={() => setNewFolder(null)} />}
-      {palette && <CommandPalette targets={targets} checks={checks} pages={pages} actions={actions} onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette targets={targets} checks={checks} pages={[...pages, trash]} actions={actions} onClose={() => setPalette(false)} />}
       {keysHelp && <Shortcuts onClose={() => setKeysHelp(false)} />}
       <ConfirmHost />
       <Toaster />

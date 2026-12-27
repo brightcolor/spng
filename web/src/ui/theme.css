@@ -40,6 +40,7 @@
   --warn-soft: #fdf3e3;
   --bad: #b91c1c;
   --bad-dot: #dc2626;
+  --bad-fill: #dc2626;
   --bad-soft: #fdecec;
   --none: #6b7280;
   --none-dot: #a1a1aa;
@@ -65,6 +66,8 @@
      as fit with their smallest width. */
   --page-max: 1400px;
   --page-max-wide: 2400px;
+  /* Forms hold to one readable width; lists and tables use the whole page. */
+  --form-max: 48rem;
   --graph-height: clamp(11rem, 46dvh, 44rem);
   --card-min: 22rem;
   --card-min-large: 26rem;
@@ -75,7 +78,7 @@
 
 @media (width < 48rem) {
   :root {
-    --control-touch: 2.75rem;
+    --control-touch: 44px;
   }
 }
 
@@ -104,6 +107,7 @@
   --warn-soft: #2b2213;
   --bad: #ff8080;
   --bad-dot: #ef4444;
+  --bad-fill: #dc2626;
   --bad-soft: #321718;
   --none: #9ca3af;
   --none-dot: #71717a;
@@ -152,6 +156,7 @@
     --warn-soft: #2b2213;
     --bad: #ff8080;
     --bad-dot: #ef4444;
+    --bad-fill: #dc2626;
     --bad-soft: #321718;
     --none: #9ca3af;
     --none-dot: #71717a;
@@ -202,6 +207,8 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-dot: var(--bad-dot);
+  /* A red area that carries white text, such as a count or the button that deletes. */
+  --color-bad-fill: var(--bad-fill);
   --color-bad-soft: var(--bad-soft);
   --color-none: var(--none);
   --color-none-dot: var(--none-dot);

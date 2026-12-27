@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, type Channel, type TestResult } from '../api'
+import { channelAddress, CHANNEL_SERVICES, initialValues, type ChannelValues } from '../channels'
 import { CHANNEL_EXAMPLES } from '../defaults'
 import { t, tn } from '../i18n'
 import { Alert } from './Alert'
@@ -8,14 +9,17 @@ import { Button, cn } from '../ui/Button'
 import { Empty, Switch } from '../ui/Controls'
 import { Dialog } from '../ui/Dialog'
 import { Disclosure } from '../ui/Disclosure'
-import { confirmAction, inputClass } from '../ui/Feedback'
+import { confirmAction, Field, inputClass } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
 import { SectionTitle } from '../ui/Page'
+
+/** The choice of the form beside the services of channels.ts: an address typed by hand, or the saved one. */
+const OTHER = 'other'
+const KEEP = 'keep'
 
 interface Draft {
   id?: number
   name: string
-  url: string
   sendEnded: boolean
 }
 
@@ -43,64 +47,96 @@ function ChannelForm({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () 
   const [result, setResult] = useState<TestResult | null>(null)
   const [busy, setBusy] = useState(false)
   const editing = d.id !== undefined
-  const set = (patch: Partial<Draft>) => { setD((cur) => ({ ...cur, ...patch })); setResult(null) }
-
-  const submit = async (e: Event) => {
-    e.preventDefault()
-    setBusy(true)
+  const [service, setService] = useState(editing ? KEEP : CHANNEL_SERVICES[0]!.id)
+  const [values, setValues] = useState<ChannelValues>(editing ? {} : initialValues(CHANNEL_SERVICES[0]!))
+  const [raw, setRaw] = useState('')
+  const [problems, setProblems] = useState<Record<string, string>>({})
+  const guided = CHANNEL_SERVICES.find((s) => s.id === service)
+  const set = (patch: Partial<Draft>) => setD((cur) => ({ ...cur, ...patch }))
+  const choose = (id: string) => {
+    const next = CHANNEL_SERVICES.find((s) => s.id === id)
+    setService(id)
+    setValues(next ? initialValues(next) : {})
+    setProblems({})
+    setResult(null)
     setError(null)
-    try {
-      const body = { name: d.name.trim(), sendEnded: d.sendEnded, ...(d.url.trim() ? { url: d.url.trim() } : {}) }
+  }
+  const type = (id: string, value: string) => {
+    setValues((cur) => ({ ...cur, [id]: value }))
+    setProblems(({ [id]: _, ...rest }) => rest)
+    setResult(null)
+  }
+
+  /** The address to send: undefined keeps the saved one, null means that something is missing. */
+  const address = (): string | undefined | null => {
+    if (service === KEEP) return undefined
+    const made = guided ? channelAddress(guided, values) : { url: raw.trim(), problems: raw.trim() ? {} : { raw: 'Fill in this field.' } as Record<string, string> }
+    setProblems(made.problems)
+    return made.url || null
+  }
+  const run = async (work: (url: string | undefined) => Promise<void>) => {
+    const url = address()
+    setError(null)
+    setResult(null)
+    if (url === null) return
+    setBusy(true)
+    try { await work(url) } catch (err) { setError(err) } finally { setBusy(false) }
+  }
+  const submit = (e: Event) => {
+    e.preventDefault()
+    void run(async (url) => {
+      const body = { name: d.name.trim(), sendEnded: d.sendEnded, ...(url ? { url } : {}) }
       if (editing) await api.patchChannel(d.id as number, body)
       else await api.createChannel(body)
       onSaved()
-    } catch (err) {
-      setError(err)
-    } finally {
-      setBusy(false)
-    }
+    })
   }
-  const test = async () => {
-    setBusy(true)
-    setError(null)
-    setResult(null)
-    try {
-      setResult(await api.testChannel({ ...(editing ? { id: d.id } : {}), ...(d.url.trim() ? { url: d.url.trim() } : {}) }))
-    } catch (err) {
-      setError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const test = () => run(async (url) => { setResult(await api.testChannel({ ...(editing ? { id: d.id } : {}), ...(url ? { url } : {}) })) })
 
   const title = editing ? t('Edit channel') : t('Add channel')
   return (
     <Dialog wide title={title} onClose={onCancel}>
       <form class="space-y-5" onSubmit={submit} aria-label={title} noValidate>
-        <div class="grid gap-1.5 text-sm font-medium">
-          <label for="channel-name">{t('Name (optional)')}</label>
-          <input id="channel-name" class={inputClass} type="text" value={d.name} onInput={(e) => set({ name: e.currentTarget.value })} />
-        </div>
-        <div class="grid gap-1.5 text-sm font-medium">
-          <label for="channel-url">{t('Address of the service')}</label>
-          <input id="channel-url" class={cn(inputClass, 'font-mono text-xs')} type="text" autocomplete="off" spellcheck={false} value={d.url} onInput={(e) => set({ url: e.currentTarget.value })}
-            placeholder={editing ? t('Leave empty to keep the saved address') : 'ntfy://ntfy.sh/MY-TOPIC'} aria-describedby="channel-url-note" />
-          <span id="channel-url-note" class="text-xs font-normal text-muted-foreground">{t('The address contains tokens and passwords. It is stored encrypted and never shown again.')}</span>
-        </div>
-        <details class="group rounded-lg border">
-          <summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Icon name="right" class="size-3.5 transition-transform group-open:rotate-90" />{t('Examples')}</summary>
-          <div class="space-y-2 border-t p-3">
-            <ul class="space-y-1">
-              {CHANNEL_EXAMPLES.map((x) => (
-                <li key={x.id} class="flex items-center gap-2 text-[13px]">
-                  <span class="w-24 shrink-0 font-medium">{x.label}</span>
-                  <button type="button" class="min-w-0 truncate rounded px-1.5 py-0.5 text-left font-mono text-xs hover:bg-hover" onClick={() => set({ url: x.url })}><code>{x.url}</code></button>
-                </li>
-              ))}
-            </ul>
-            <p class="text-xs text-muted-foreground">{t('Many more services are supported. Their address formats are listed in the documentation of Shoutrrr.')}</p>
+        <Field label={t('Service')} help={guided && t(guided.intro)}>
+          <select class={inputClass} value={service} onChange={(e) => choose(e.currentTarget.value)}>
+            {editing && <option value={KEEP}>{t('Keep the saved address')}</option>}
+            {CHANNEL_SERVICES.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
+            <option value={OTHER}>{t('Other service')}</option>
+          </select>
+        </Field>
+        {guided && (
+          <div key={guided.id} class="grid items-start gap-4 sm:grid-cols-2">
+            {guided.fields.map((f) => (
+              <Field key={f.id} label={f.optional ? t('{label} (optional)', { label: t(f.label) }) : t(f.label)} help={f.help && t(f.help)} error={problems[f.id] && t(problems[f.id]!)} class={guided.fields.length === 1 ? 'sm:col-span-2' : ''}>
+                <input class={inputClass} type={(f.type ?? 'text') as 'text'} inputMode={f.type === 'number' ? 'numeric' : undefined} autocomplete={f.type === 'password' ? 'new-password' : 'off'} spellcheck={false}
+                  aria-invalid={!!problems[f.id]} value={values[f.id] ?? ''} placeholder={f.placeholder} onInput={(e) => type(f.id, e.currentTarget.value)} />
+              </Field>
+            ))}
           </div>
-        </details>
+        )}
+        {service === OTHER && (
+          <>
+            <Field label={t('Address of the service')} error={problems.raw && t(problems.raw)}
+              help={t('Every service has its own form of address. The documentation of Shoutrrr lists them.')}>
+              <input class={cn(inputClass, 'font-mono text-xs')} type="text" autocomplete="off" spellcheck={false} aria-invalid={!!problems.raw} value={raw} placeholder="ntfy://ntfy.sh/MY-TOPIC"
+                onInput={(e) => { setRaw(e.currentTarget.value); setProblems({}); setResult(null) }} />
+            </Field>
+            <Disclosure title={t('Examples')} framed>
+              <ul class="space-y-1 border-t p-3">
+                {CHANNEL_EXAMPLES.map((x) => (
+                  <li key={x.id} class="flex items-center gap-2 text-[13px]">
+                    <span class="w-24 shrink-0 font-medium">{x.label}</span>
+                    <button type="button" class="min-w-0 truncate rounded px-1.5 py-0.5 text-left font-mono text-xs hover:bg-hover" onClick={() => { setRaw(x.url); setProblems({}) }}><code>{x.url}</code></button>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          </>
+        )}
+        {service !== KEEP && <p class="text-xs text-muted-foreground">{t('Tokens and passwords are stored encrypted and never shown again.')}</p>}
+        <Field label={t('Name (optional)')} help={t('Shown in the list of channels; empty uses the name of the service.')}>
+          <input class={inputClass} type="text" value={d.name} onInput={(e) => set({ name: e.currentTarget.value })} />
+        </Field>
         <label class="flex items-center gap-2.5 text-sm"><input type="checkbox" class="size-4 accent-[var(--brand)]" checked={d.sendEnded} onChange={(e) => set({ sendEnded: e.currentTarget.checked })} /> {t('Also send a message when an alarm ends')}</label>
         <Alert error={error} />
         {result && (
@@ -111,7 +147,7 @@ function ChannelForm({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () 
         )}
         <div class="sticky -bottom-4 -mx-5 flex flex-wrap justify-end gap-2 border-t bg-card px-5 py-3">
           <Button onClick={onCancel}>{t('Cancel')}</Button>
-          <Button onClick={() => void test()} disabled={busy || (!editing && !d.url.trim())}>{t('Send test message')}</Button>
+          <Button onClick={() => void test()} disabled={busy}>{t('Send test message')}</Button>
           <Button type="submit" variant="default" disabled={busy}>{t('Save channel')}</Button>
         </div>
       </form>
@@ -131,10 +167,9 @@ export function Channels() {
     try {
       setChannels((await api.channels()).channels)
       setError(null)
+      setLoaded(true)
     } catch (e) {
       setError(e)
-    } finally {
-      setLoaded(true)
     }
   }, [])
   useEffect(() => { void load() }, [load])
@@ -159,7 +194,7 @@ export function Channels() {
   const th = 'px-4 py-2 text-left font-medium'
   return (
     <section aria-labelledby="notify-title">
-      <SectionTitle id="notify-title" actions={<Button size="sm" onClick={() => setForm({ name: '', url: '', sendEnded: true })}><Icon name="plus" />{t('Add channel')}</Button>}>{t('Notifications')}</SectionTitle>
+      <SectionTitle id="notify-title" actions={<Button size="sm" onClick={() => setForm({ name: '', sendEnded: true })}><Icon name="plus" />{t('Add channel')}</Button>}>{t('Notifications')}</SectionTitle>
       <p class="mb-3 text-muted-foreground">{t('Every alarm that starts or ends goes to each channel that is turned on, for example as a message to your phone or as an email.')}</p>
       <Alert error={error} />
       {loaded && channels.length === 0 && (
@@ -192,7 +227,7 @@ export function Channels() {
                   </td>
                   <td class="px-3 py-2">
                     <div class="flex justify-end gap-1">
-                      <Button size="sm" onClick={() => setForm({ id: c.id, name: c.name, url: '', sendEnded: c.sendEnded })}>{t('Edit')}</Button>
+                      <Button size="sm" onClick={() => setForm({ id: c.id, name: c.name, sendEnded: c.sendEnded })}>{t('Edit')}</Button>
                       <Menu label={t('More actions for {name}', { name: c.name })} items={[
                         { label: t('Send test message'), onSelect: () => void test(c) },
                         { label: t('Delete'), danger: true, onSelect: () => void remove(c) },

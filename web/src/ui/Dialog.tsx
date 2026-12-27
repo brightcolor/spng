@@ -12,8 +12,8 @@ interface LayerProps {
   footer?: ComponentChildren
   /** Fires on submit of the form that wraps the body; the dialog stays open until onClose. */
   onSubmit?: (e: Event) => void
-  /** Room for a longer form or a list. */
-  wide?: boolean
+  /** Room for a longer form or a list; "form" also has room for two columns from the lg breakpoint on. */
+  wide?: boolean | 'form'
 }
 
 /** A native modal dialog in the middle of the screen: the browser keeps focus inside and Escape closes it.
@@ -53,7 +53,7 @@ export function Dialog({ title, description, onClose, children, footer, onSubmit
       onPointerDown={(e) => { pressedBeside.current = e.target === ref.current }}
       onClick={(e) => { if (e.target === ref.current && pressedBeside.current && !touched.current) onClose() }}
       class={cn('m-auto max-h-none max-w-none bg-transparent p-0 text-foreground backdrop:bg-backdrop',
-        wide ? 'w-[min(40rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]')}>
+        wide === 'form' ? 'w-[min(40rem,calc(100vw-2rem))] lg:w-[min(64rem,calc(100vw-4rem))]' : wide ? 'w-[min(40rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]')}>
       {onSubmit
         ? <form method="dialog" onSubmit={(e) => { e.preventDefault(); onSubmit(e) }} class={frame}>{body}</form>
         : <div class={frame}>{body}</div>}

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
+import { byHost } from '../alarms'
 import { api, type ActiveAlert, type AlertEvent, type AlertRule, type AlertRuleDefaults } from '../api'
 import { Alert } from '../components/Alert'
 import { Channels } from '../components/Channels'
 import { ALERTS_REFRESH_SECONDS, ALERT_PRESETS } from '../defaults'
-import { t } from '../i18n'
-import { linkClick } from '../router'
+import { t, tn } from '../i18n'
+import { linkClick, useSearch } from '../router'
 import { pathOf, targetPathOf, useApp } from '../state'
+import { sinceText } from '../status'
 import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
 import { Badge, Empty, Switch } from '../ui/Controls'
@@ -203,7 +205,9 @@ export function Alerts() {
   const [defaults, setDefaults] = useState<AlertRuleDefaults>({ raiseRounds: 3, clearRounds: 3, maxRounds: 100 })
   const [form, setForm] = useState<Draft | null>(null)
   const [error, setError] = useState<unknown>(null)
+  // True once an answer arrived: before that, and after a failed first load, the page says nothing about alarms.
   const [loaded, setLoaded] = useState(false)
+  const wanted = Number(new URLSearchParams(useSearch()).get('rule')) || 0
 
   const load = useCallback(async () => {
     try {
@@ -213,10 +217,9 @@ export function Alerts() {
       setRules(r.rules)
       setDefaults(r.defaults)
       setError(null)
+      setLoaded(true)
     } catch (e) {
       setError(e)
-    } finally {
-      setLoaded(true)
     }
   }, [])
   useEffect(() => {
@@ -224,6 +227,10 @@ export function Alerts() {
     return refreshEvery(ALERTS_REFRESH_SECONDS, () => void load())
   }, [load])
 
+  // A link from the page of a host names the rule; it comes into view as soon as it is there.
+  useEffect(() => { if (loaded && wanted) document.getElementById(`rule-${wanted}`)?.scrollIntoView?.({ block: 'center' }) }, [loaded, wanted])
+
+  const hosts = byHost(active)
   const blank = (): Draft => ({ name: '', targetId: 0, checkKind: defaults.checkKind ?? '', metric: 'loss', raiseAbove: '20', raiseRounds: String(defaults.raiseRounds), clearBelow: '5', clearRounds: String(defaults.clearRounds) })
   const edit = (r: AlertRule): Draft => ({ id: r.id, name: r.name, targetId: r.targetId, checkKind: r.checkKind ?? '', metric: r.metric, raiseAbove: String(r.raiseAbove), raiseRounds: String(r.raiseRounds), clearBelow: String(r.clearBelow), clearRounds: String(r.clearRounds) })
   const saved = () => { setForm(null); void load(); void app.reload() }
@@ -239,26 +246,26 @@ export function Alerts() {
   const th = 'px-4 py-2 text-left font-medium'
   return (
     <Page>
-      <PageHeader title={t('Alarms')}
-        description={t('A rule starts an alarm when a value stays beyond its limit for several rounds in a row, and ends it when the value stays back inside a second limit. The two limits keep an alarm from flickering.')}
-        actions={<Button variant="default" onClick={() => setForm(blank())}><Icon name="plus" />{t('Add rule')}</Button>} />
+      <PageHeader title={t('Alarms')} />
       <div class="space-y-8">
         <Alert error={error} />
 
         <section aria-labelledby="alarms-active">
-          <SectionTitle id="alarms-active">{t('Active now')}{active.length > 0 && <Badge tone="bad" class="ml-2">{active.length}</Badge>}</SectionTitle>
+          <SectionTitle id="alarms-active">{t('Active now')}{hosts.length > 0 && <Badge tone="bad" class="ml-2">{tn(hosts.length, '{n} host', '{n} hosts', { n: hosts.length })}</Badge>}</SectionTitle>
           {loaded && active.length === 0 && (
             <p class="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-muted-foreground"><Icon name="check" class="text-ok" />{t('No alarm is active.')}</p>
           )}
-          {active.length > 0 && (
+          {hosts.length > 0 && (
             <ul class="grid gap-3 md:grid-cols-2">
-              {active.map((a) => (
-                <li key={`${a.ruleId}-${a.checkId}`} class="rounded-xl border border-bad/30 bg-bad-soft p-4">
+              {hosts.map((h) => (
+                <li key={h.targetId} class="rounded-xl border border-bad/30 bg-bad-soft p-4">
                   <p class="flex flex-wrap items-baseline gap-x-2">
-                    <a class="font-semibold hover:underline" href={targetPathOf(app.targets, a.targetId)} onClick={linkClick}>{a.targetName}</a>
-                    <span class="text-xs text-muted-foreground">{a.ruleName} · {t('since {time}', { time: when(a.since) })}</span>
+                    <a class="touch-area font-semibold hover:underline" href={targetPathOf(app.targets, h.targetId)} onClick={linkClick}>{h.targetName}</a>
+                    <span class="text-xs text-muted-foreground">{t('since {since}', { since: sinceText(h.since) })}</span>
                   </p>
-                  <p class="mt-1 text-[13px]">{a.message}</p>
+                  <ul class="mt-1 space-y-1 text-[13px]">
+                    {h.alarms.map((a) => <li key={`${a.ruleId}-${a.checkId}`}><strong class="font-medium">{a.ruleName}:</strong> {a.message}</li>)}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -266,7 +273,8 @@ export function Alerts() {
         </section>
 
         <section aria-labelledby="alarm-rules">
-          <SectionTitle id="alarm-rules">{t('Rules')}</SectionTitle>
+          <SectionTitle id="alarm-rules" actions={<Button size="sm" onClick={() => setForm(blank())}><Icon name="plus" />{t('Add rule')}</Button>}>{t('Rules')}</SectionTitle>
+          <p class="mb-3 max-w-prose text-muted-foreground">{t('A rule starts an alarm when a value stays beyond its limit for several rounds in a row, and ends it when the value stays back inside a second limit. The two limits keep an alarm from flickering.')}</p>
           {loaded && rules.length === 0 && (
             <Empty title={t('No rules yet')} body={t('Without a rule nothing raises an alarm. Add one, for example for hosts that stop answering.')} />
           )}
@@ -278,7 +286,7 @@ export function Alerts() {
                 </thead>
                 <tbody>
                   {rules.map((r) => (
-                    <tr key={r.id} class={cn('border-t align-top', !r.enabled && 'text-muted-foreground')}>
+                    <tr key={r.id} id={`rule-${r.id}`} class={cn('border-t align-top', !r.enabled && 'text-muted-foreground', wanted === r.id && 'bg-brand-soft')}>
                       <td class="px-4 py-3"><Switch hideLabel label={t('Active: {name}', { name: r.name })} checked={r.enabled} onChange={() => run(() => api.patchAlertRule(r.id, { enabled: !r.enabled }))} /></td>
                       <td class="px-4 py-3">
                         <p class="flex flex-wrap items-baseline gap-x-2">

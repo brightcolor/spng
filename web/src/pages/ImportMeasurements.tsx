@@ -109,7 +109,7 @@ export function ImportMeasurements() {
       <PageHeader title={t('Import SmokePing measurements')}
         crumbs={<nav aria-label={t('Breadcrumb')}><ol class="flex items-center gap-1 text-xs text-muted-foreground"><li><a class="hover:text-foreground" href="/import" onClick={linkClick}>{t('Import hosts')}</a></li></ol></nav>}
         description={t('Take over the history of the graphs from the RRD files of SmokePing. The hosts must exist in Smokeping-ng already: import the hosts first, then their measurements.')} />
-      <div class="max-w-5xl space-y-6">
+      <div class="max-w-(--form-max) space-y-6">
         <div class="space-y-4 rounded-xl border border-dashed bg-card p-6 text-center">
           <Icon name="folder" class="mx-auto size-8 text-muted-foreground" />
           <p class="mx-auto max-w-prose text-muted-foreground">{t('Copy the data folder of SmokePing (usually /var/lib/smokeping) to the computer you browse with and choose it here. The files are matched to the hosts by their folder and file names; you can correct every match.')}</p>

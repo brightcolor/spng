@@ -7,7 +7,7 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
   const groups: Array<[string, Array<[string[], string]>]> = [
     [t('Everywhere'), [[['Ctrl', 'K'], t('Search hosts, folders, pages and actions')], [['/'], t('Search, when no field has the focus')], [['?'], t('Show this list')]]],
     [t('In the tree'), [[['↑', '↓'], t('Move between rows')], [['←', '→'], t('Fold and unfold a folder')], [['↵'], t('Open the row')]]],
-    [t('On a graph'), [[['←', '→'], t('Move the range earlier or later')], [['+', '−'], t('Zoom in and out')], [['0'], t('Back to the chosen range')]]],
+    [t('On a graph'), [[['←', '→'], t('Move the range earlier or later')], [['+', '−'], t('Zoom in and out')], [['0'], t('Back to the chosen range')], [[t('Drag')], t('Zoom into the dragged range')], [['Ctrl', t('Wheel')], t('Zoom around the pointer')]]],
   ]
   return (
     <Dialog title={t('Keyboard shortcuts')} onClose={onClose}>

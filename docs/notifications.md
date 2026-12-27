@@ -7,9 +7,12 @@ Discord, Microsoft Teams, Matrix, Gotify, Pushover, email (SMTP), generic webhoo
 
 ## Add a channel
 
-Open **Alarms**, scroll to **Notifications** and choose **Add channel**. Paste the address of the service, press
-**Send test message** and then **Save channel**. The form lists examples; the address formats of all services are in
-the [Shoutrrr documentation](https://nicholas-fedor.github.io/shoutrrr/).
+Open **Alarms**, scroll to **Notifications** and choose **Add channel**. Choose the service: ntfy, Telegram, Email,
+Mattermost, Gotify or Webhook. Fill in its fields, press **Send test message** and then **Save channel**. The form builds
+the address from the fields, also when a password contains special characters (since version @@VERSION@@).
+
+For every other service choose **Other service** and paste its address. The form lists examples; the address formats of
+all services are in the [Shoutrrr documentation](https://nicholas-fedor.github.io/shoutrrr/).
 
 | Service | Address |
 |---|---|
@@ -36,7 +39,8 @@ See [traceroute.md](traceroute.md).
 ## Where the address is kept
 
 An address holds tokens and passwords. It is stored encrypted in the database (AES-256-GCM) and is never shown again
-in the interface or the API; the list shows only the service. To change it, enter the whole address again.
+in the interface or the API; the list shows only the service. When you edit a channel, **Keep the saved address** is
+chosen; to change the address, choose the service and fill in all of its fields again.
 
 The key lives in the file named by the setting `security.key_file` (default `secret.key` in the data folder). It is
 created on the first start with rights for the owner only. **Keep the file in the backup together with the database.**

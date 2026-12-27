@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  beyondTop,
+  topMarks,
   bandCountFor,
   buildBands,
   buildGeometry,
@@ -101,6 +103,27 @@ describe('yMaxFor', () => {
   it('has a sane default for an empty series or all-lost points', () => {
     expect(yMaxFor([])).toBeGreaterThan(0)
     expect(yMaxFor([pt(0, [], 1)])).toBeGreaterThan(0)
+  })
+})
+
+describe('yMaxFor with a rule for the top', () => {
+  const calm = Array.from({ length: 40 }, (_, i) => pt(i * 30, [9, 10, 11]))
+  const spike = pt(1200, [9, 10, 900])
+  it('keeps one very slow answer from flattening the rest', () => {
+    expect(yMaxFor([...calm, spike], { percentile: 0.95, factor: 2 })).toBe(22)
+    expect(beyondTop([...calm, spike], 22)).toBe(900)
+  })
+  it('follows other values of the settings', () => {
+    expect(yMaxFor([...calm, spike], { percentile: 0.95, factor: 5 })).toBe(55)
+    expect(yMaxFor([...calm, spike], { percentile: 1, factor: 2 })).toBeGreaterThan(900)
+  })
+  it('ends at the slowest answer when nothing sticks out', () => {
+    expect(yMaxFor(calm, { percentile: 0.95, factor: 2 })).toBeCloseTo(12.1)
+    expect(beyondTop(calm, 12.1)).toBeNull()
+  })
+  it('marks the rounds above the plot once per spot', () => {
+    const x = (ms: number) => (ms - t0) / 1000
+    expect(topMarks([pt(0, [1, 900]), pt(4, [1, 900]), pt(30, [1, 2]), pt(60, [1, 900])], 100, x, 10)).toEqual([0, 60])
   })
 })
 

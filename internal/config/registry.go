@@ -783,6 +783,14 @@ func baseRegistry() []Setting {
 			Help: "Language of the interface for new visitors.",
 		},
 		{
+			Key: "graph.top_percentile", Default: "95", Kind: KindInt, Unit: "%", Min: bound(50), Max: bound(100),
+			Help: "What sets the top of a graph: the slowest answers of the rounds are sorted, and the one at this percentile counts. A few much slower answers then lie above the graph and are marked at its upper edge. 100 shows every answer.",
+		},
+		{
+			Key: "graph.top_factor_percent", Default: "200", Kind: KindInt, Unit: "%", Min: bound(100), Max: bound(10000),
+			Help: "Room above that answer: the graph reaches this share of it. 200 means twice as high. A graph whose slowest answer lies below ends there.",
+		},
+		{
 			Key: "graph.loss_color_steps", Default: "0:#2fbf4a,0.05:#2f8fe0,0.15:#6a4fe0,0.4:#c040d0,1:#e03030", Kind: KindList, rule: ruleLossColors,
 			Help: "Line color by packet loss as loss-share:color pairs. A round uses the first step whose share is at least its loss.",
 		},

@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { Segmented } from '../ui/Controls'
 import { toast } from '../ui/Feedback'
 import { Icon } from './Icon'
+import { Disclosure } from '../ui/Disclosure'
 
 /** A text to copy with its button; without a clipboard the text is selected for Ctrl C. */
 export function CopyBlock({ text, label }: { text: string; label: string }) {
@@ -96,10 +97,9 @@ export function SatelliteInstall({ issued, onDone }: { issued: IssuedToken; onDo
           <CopyBlock text={setup.server} label={t('Copy the server address')} />
         </div>
       )}
-      <details class={note}>
-        <summary class="cursor-pointer">{t('Only the token')}</summary>
+      <Disclosure title={t('Only the token')}>
         <div class="mt-2"><CopyBlock text={issued.token} label={t('Copy the token')} /></div>
-      </details>
+      </Disclosure>
       <div class="flex justify-end"><Button size="sm" onClick={onDone}>{t('Done, hide the commands')}</Button></div>
     </section>
   )

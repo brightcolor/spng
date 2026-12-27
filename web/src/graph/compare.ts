@@ -1,5 +1,5 @@
 // Pure helpers for the comparison of several hosts in one graph.
-import { logAxis, niceTicks, stepsAt, yMaxFor, type Point } from './math'
+import { logAxis, niceTicks, stepsAt, yMaxFor, type Point, type TopRule } from './math'
 
 /** One host in a comparison. */
 export interface CompareSeries {
@@ -32,7 +32,7 @@ export function colorAt(index: number, colors: string[]): string {
 }
 
 /** Only the median of every round, as a point, so that the axis fits the lines and ignores the smoke. */
-function medians(points: Point[]): Point[] {
+export function medians(points: Point[]): Point[] {
   return points.filter((p) => p.median !== null).map((p) => ({ ...p, ranks: [p.median as number] }))
 }
 
@@ -43,14 +43,16 @@ export function smokeOf(series: CompareSeries[], smoke: boolean | undefined): Co
 }
 
 /** The shared value axis of all visible hosts: linear from 0 or logarithmic. The axis of a line with smoke reaches the top of the smoke. */
-export function compareAxis(series: CompareSeries[], log: boolean, smoke?: boolean): { ticks: number[]; max: number; min?: number } {
+export function compareAxis(series: CompareSeries[], log: boolean, smoke?: boolean, top?: TopRule): { ticks: number[]; max: number; min?: number } {
   const withSmoke = smokeOf(series, smoke)
-  const all = series.filter((s) => s.visible).flatMap((s) => (s === withSmoke ? s.points : medians(s.points)))
+  const each = series.filter((s) => s.visible).map((s) => (s === withSmoke ? s.points : medians(s.points)))
   if (log) {
-    const a = logAxis(all)
+    const a = logAxis(each.flat())
     return { ticks: a.ticks, max: a.max, min: a.min }
   }
-  return niceTicks(yMaxFor(all))
+  // The rule looks at every line on its own, so a slow host keeps its whole line next to many fast ones.
+  const filled = each.filter((points) => points.some((p) => p.ranks.length > 0))
+  return niceTicks(filled.length ? Math.max(...filled.map((points) => yMaxFor(points, top))) : yMaxFor([]))
 }
 
 /** The time of the point (of any visible host) nearest to `ms`, or null without points. */

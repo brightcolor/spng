@@ -47,7 +47,7 @@ export function Traces({ targetId }: { targetId: number }) {
   const wanted = Number(new URLSearchParams(search).get('trace')) || 0
   const [list, setList] = useState<TraceRecord[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [open, setOpen] = useState<TraceRecord | null>(null)
+  const [chosen, setChosen] = useState<TraceRecord | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
@@ -60,14 +60,16 @@ export function Traces({ targetId }: { targetId: number }) {
     setLoaded(true)
   }, [targetId])
 
-  useEffect(() => { setOpen(null); setLoaded(false); void load() }, [load])
+  useEffect(() => { setChosen(null); setLoaded(false); void load() }, [load])
+  // Without a choice the newest trace is open. The list runs from new to old.
+  const open = chosen ?? (wanted ? null : list[0] ?? null)
 
   // A trace named in the address opens, also one that is older than the list.
   useEffect(() => {
     if (!wanted || !loaded) return
     const found = list.find((x) => x.id === wanted)
-    if (found) { setOpen(found); return }
-    api.trace(wanted).then((r) => { if (r.trace.targetId === targetId) setOpen(r.trace) }, (e) => setError(e))
+    if (found) { setChosen(found); return }
+    api.trace(wanted).then((r) => { if (r.trace.targetId === targetId) setChosen(r.trace) }, (e) => setError(e))
   }, [wanted, loaded, targetId])
 
   const measure = async () => {
@@ -75,7 +77,7 @@ export function Traces({ targetId }: { targetId: number }) {
     setError(null)
     try {
       const r = await api.traceTarget(targetId)
-      setOpen(r.trace)
+      setChosen(r.trace)
     } catch (e) {
       setError(e)
     }
@@ -111,7 +113,7 @@ export function Traces({ targetId }: { targetId: number }) {
           <ul class="space-y-0.5" aria-label={t('Recent traces')}>
             {list.map((x) => (
               <li key={x.id}>
-                <button type="button" aria-current={open?.id === x.id ? 'true' : undefined} onClick={() => setOpen(x)}
+                <button type="button" aria-current={open?.id === x.id ? 'true' : undefined} onClick={() => setChosen(x)}
                   class={cn('w-full rounded-md px-2.5 py-1.5 text-left text-[13px] hover:bg-hover', open?.id === x.id && 'bg-muted font-medium')}>
                   <span class="block">{when(x.at)}</span>
                   <span class="text-xs text-muted-foreground">{x.source === 'alarm' ? t('Alarm') : t('Manual')} · <span class="trace-state">{resultOf(x)}</span></span>

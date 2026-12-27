@@ -22,6 +22,9 @@ export const DROP_EDGE_SHARE = 0.3
  * variant of the theme, 30rem) get the compact graph toolbar, so the graph starts higher on the screen. */
 export const NARROW_QUERY = '(max-width: 40rem), (max-height: 30rem)'
 
+/** From this width on (the lg breakpoint of Tailwind, 64rem) the navigation stands beside the page. */
+export const SIDEBAR_QUERY = '(min-width: 64rem)'
+
 /** The shortest range the graph can zoom in to, in seconds. */
 export const MIN_SPAN_SECONDS = 120
 
@@ -41,6 +44,10 @@ export const GRAPH_REFRESH_SECONDS = 30
 
 /** Used only when the server's setting graph.loss_color_steps cannot be read. */
 export const FALLBACK_LOSS_STEPS = '0:#2fbf4a,0.05:#2f8fe0,0.15:#6a4fe0,0.4:#c040d0,1:#e03030'
+
+/** Used only when the server's settings graph.top_percentile and graph.top_factor_percent cannot be read. */
+export const FALLBACK_TOP_PERCENTILE = 95
+export const FALLBACK_TOP_FACTOR_PERCENT = 200
 
 /** Seconds between reloads of the list of hosts. */
 export const TARGETS_REFRESH_SECONDS = 30
@@ -75,8 +82,9 @@ export const ALERT_PRESETS: Array<{ id: string; label: string; metric: 'loss' | 
 /** How many hosts one comparison shows at most; more lines cannot be told apart. */
 export const COMPARE_MAX_HOSTS = 8
 
-/** Line colors of a comparison, in the order the hosts are chosen. Readable on light and on dark. */
-export const COMPARE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#a855f7', '#06b6d4', '#ec4899', '#84cc16']
+/** Line colors of a comparison, in the order the hosts are chosen: blue, violet and pink only, since green, amber
+ * and red report states. Checked for contrast and color blindness on the light and the dark ground. */
+export const COMPARE_COLORS = ['#3f4fea', '#ed48ba', '#b5236e', '#8c72f6', '#20649b', '#af27b9', '#598fcd', '#b3668e']
 
 /** How long the upload of one file may take before the browser gives up. */
 export const UPLOAD_TIMEOUT_MS = 120_000
@@ -115,26 +123,36 @@ export const CARD_SERIES_COLLECT_MS = 10
 /** How far outside the screen a card already loads its graph, as a CSS margin. */
 export const CARD_NEAR_SCREEN_MARGIN = '200px'
 
-/** The kinds of check a host can have, in the order of the form. The words go through t(). */
-export const CHECK_KINDS: Array<{ id: string; label: string }> = [
-  { id: 'icmp', label: 'Ping' },
-  { id: 'tcp', label: 'TCP port' },
-  { id: 'http', label: 'Website (HTTP/HTTPS)' },
-  { id: 'dns', label: 'DNS query' },
-  { id: 'imap', label: 'Mail sign-in (IMAP)' },
-  { id: 'jmap', label: 'Mail sign-in (JMAP)' },
-  { id: 'pop3', label: 'Mail sign-in (POP3)' },
-  { id: 'smtp', label: 'Mail sign-in (SMTP)' },
-  { id: 'ftp', label: 'File transfer sign-in (FTP/FTPS)' },
-  { id: 'ssh', label: 'Secure shell sign-in (SSH)' },
-  { id: 'sftp', label: 'Secure file transfer sign-in (SFTP)' },
-  { id: 'redis', label: 'Cache sign-in (Redis)' },
-  { id: 'postgres', label: 'Database sign-in (PostgreSQL)' },
-  { id: 'mysql', label: 'Database sign-in (MySQL, MariaDB)' },
-  { id: 'ldap', label: 'Directory sign-in (LDAP, LDAPS)' },
-  { id: 'ntp', label: 'Time server (NTP)' },
-  { id: 'tls', label: 'TLS handshake and certificate' },
-  { id: 'socket', label: 'Request and answer on a port (TCP/UDP)' },
+/** The kinds of check a host can have, grouped and in the order of the form. The words go through t(). */
+export const CHECK_KINDS: Array<{ group: string; kinds: Array<{ id: string; label: string }> }> = [
+  { group: 'Basics', kinds: [
+    { id: 'icmp', label: 'Ping' },
+    { id: 'tcp', label: 'TCP port' },
+    { id: 'http', label: 'Website (HTTP/HTTPS)' },
+    { id: 'dns', label: 'DNS query' },
+  ] },
+  { group: 'Mail', kinds: [
+    { id: 'imap', label: 'Mail sign-in (IMAP)' },
+    { id: 'jmap', label: 'Mail sign-in (JMAP)' },
+    { id: 'pop3', label: 'Mail sign-in (POP3)' },
+    { id: 'smtp', label: 'Mail sign-in (SMTP)' },
+  ] },
+  { group: 'Files and shell', kinds: [
+    { id: 'ftp', label: 'File transfer sign-in (FTP/FTPS)' },
+    { id: 'ssh', label: 'Secure shell sign-in (SSH)' },
+    { id: 'sftp', label: 'Secure file transfer sign-in (SFTP)' },
+  ] },
+  { group: 'Databases', kinds: [
+    { id: 'redis', label: 'Cache sign-in (Redis)' },
+    { id: 'postgres', label: 'Database sign-in (PostgreSQL)' },
+    { id: 'mysql', label: 'Database sign-in (MySQL, MariaDB)' },
+  ] },
+  { group: 'Other', kinds: [
+    { id: 'ldap', label: 'Directory sign-in (LDAP, LDAPS)' },
+    { id: 'ntp', label: 'Time server (NTP)' },
+    { id: 'tls', label: 'TLS handshake and certificate' },
+    { id: 'socket', label: 'Request and answer on a port (TCP/UDP)' },
+  ] },
 ]
 
 /** The record types a DNS check can ask for (the server knows the same list). */
@@ -173,9 +191,9 @@ export const THEME_KEY = 'spng-theme'
 /** The name of the product in the title of the browser tab, after the name of the page. */
 export const PRODUCT_NAME = 'Smokeping-ng'
 
-/** Below this width of the screen the hosts without a problem start as short rows on the start page; from it
- * on they start as cards with a graph. The choice made with the switch on the page wins over both. */
+/** Below this width of the screen the hosts start as short rows on the start page; from it on they start as
+ * cards with a graph. The choice made with the switch on the page wins over both. */
 export const OVERVIEW_COMPACT_BELOW_PX = 640
 
-/** Where the browser keeps the chosen view of the hosts without a problem ("graphs" or "compact"). */
+/** Where the browser keeps the chosen view of the hosts ("graphs" or "compact"). */
 export const OVERVIEW_VIEW_KEY = 'spng-overview-view'

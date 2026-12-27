@@ -10,6 +10,7 @@ import { Dialog } from '../ui/Dialog'
 import { CopyField, toast } from '../ui/Feedback'
 import { Page, PageHeader, SectionTitle } from '../ui/Page'
 import { CodeInput, Password } from './Auth'
+import { Disclosure } from '../ui/Disclosure'
 
 const label = 'grid gap-1.5 text-sm font-medium'
 
@@ -91,13 +92,12 @@ function SetupDialog({ account, onClose, onChanged }: { account: string; onClose
         footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button type="submit" variant="default" disabled={busy}>{busy ? t('Checking…') : t('Turn on')}</Button></>}>
         <div class="space-y-4">
           <img src={s.qr} alt={t('QR code for the authenticator app')} class="mx-auto size-48 rounded-lg border bg-white p-1" width={192} height={192} />
-          <details class="text-[13px]">
-            <summary class="cursor-pointer text-muted-foreground hover:text-foreground">{t('Cannot scan? Type the key instead')}</summary>
+          <Disclosure title={t('Cannot scan? Type the key instead')}>
             <div class="mt-3 space-y-2">
               <CopyField label={t('Key')} value={s.secret} />
               <p class="text-xs text-muted-foreground">{t('Time-based, {digits} digits, a new code every {period} seconds, {algorithm}.', { digits: s.digits, period: s.period, algorithm: s.algorithm })}</p>
             </div>
-          </details>
+          </Disclosure>
           <div class={label}><label for="totp-first">{t('First code from the app')}</label><CodeInput id="totp-first" value={code} onInput={setCode} recovery={false} autofocus /></div>
           <Alert error={error} />
         </div>
@@ -240,7 +240,7 @@ export function Account() {
   return (
     <Page>
       <PageHeader title={t('Account')} description={t('Sign-in of {name}.', { name: user.name })} />
-      <div class="max-w-2xl space-y-4">
+      <div class="max-w-(--form-max) space-y-4">
         <Alert error={error} />
         <section aria-labelledby="password-title">
           <SectionTitle id="password-title">{t('Your password')}</SectionTitle>

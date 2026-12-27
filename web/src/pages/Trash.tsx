@@ -103,7 +103,7 @@ export function Trash() {
       <PageHeader title={t('Trash')}
         description={data ? <>{t('Nothing here is measured. The measurements are kept.')} {keep}</> : undefined}
         actions={data && data.entries.length > 0 ? <Button disabled={busy} onClick={() => void empty()}><Icon name="trash" />{t('Empty trash')}</Button> : undefined} />
-      <div class="max-w-4xl space-y-4">
+      <div class="space-y-4">
         <Alert error={error} />
         {!data && !error && <Skeleton class="h-24" />}
         {data && data.entries.length === 0 && <Empty title={t('The trash is empty.')} body={t('A folder, host or check you delete lands here, with its measurements, and can be restored.')} />}

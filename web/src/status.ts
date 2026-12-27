@@ -37,6 +37,11 @@ export function stateOfRow(row: Row, enabled: boolean): HostState {
   return row.status.state
 }
 
+/** The state of a check over all places it is measured from. */
+export function stateOfCheck(check: Check): HostState {
+  return check.enabled ? worst(rowsOf(check).map((r) => stateOfRow(r, true))) : 'off'
+}
+
 export interface HostSummary {
   state: HostState
   /** The row the overview draws and words: the first row of the first active check, ping preferred. */
@@ -98,6 +103,25 @@ export function stateHelp(s: HostState): string {
   }
 }
 
+/** How long something has lasted, in the largest unit that keeps it exact enough: "4 min", "36 h", "5 d". */
+export function lasting(since: string, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60e3))
+  if (minutes < 60) return t('{n} min', { n: minutes })
+  const hours = Math.floor(minutes / 60)
+  return hours < 48 ? t('{n} h', { n: hours }) : t('{n} d', { n: Math.floor(hours / 24) })
+}
+
+/** A moment and how long ago it was, for "since": "25/12/2026, 04:38 (36 h)". */
+export function sinceText(since: string, now = Date.now()): string {
+  const at = new Date(since).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+  return t('{time} ({lasting})', { time: at, lasting: lasting(since, now) })
+}
+
+/** What a row without any answer says: since when, as soon as the server knows it. */
+export function silenceText(status?: RowStatus): string {
+  return status?.silentSince ? t('no answers since {since}', { since: sinceText(status.silentSince) }) : t('no answers')
+}
+
 // The same number style as the legend of the graph.
 const fmt = (n: number, digits: number) => String(Number(n.toFixed(digits)))
 
@@ -116,7 +140,7 @@ export function detailOf(state: HostState, row: Row, stepSeconds: number): strin
   switch (state) {
     case 'ok': return numbers || t('Running')
     case 'degraded': return numbers
-    case 'down': return row.status?.medianMs === undefined ? t('no answers') : numbers
+    case 'down': return row.status?.medianMs === undefined ? silenceText(row.status) : numbers
     default: return describeRow(state, row, stepSeconds)
   }
 }
@@ -143,7 +167,7 @@ export function describeRow(state: HostState, row: Row, stepSeconds: number): st
         : t('No measurements yet. The first round arrives within {n} s.', { n: stepSeconds })
     case 'ok': return numbers ? t('Answers: {numbers}', { numbers }) : t('Running')
     case 'degraded': return t('Degraded: {numbers}', { numbers })
-    case 'down': return row.status?.medianMs === undefined ? t('Down: no answers') : t('Down: {numbers}', { numbers })
+    case 'down': return t('Down: {numbers}', { numbers: row.status?.medianMs === undefined ? silenceText(row.status) : numbers })
   }
 }
 

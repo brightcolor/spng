@@ -9,6 +9,7 @@ import { hostLabel, LEGEND_STATES, stateHelp, stateName, summarize, worst, type 
 import { cn } from '../ui/Button'
 import { Dot, TONE_TEXT, type Tone } from '../ui/Controls'
 import { inputClass } from '../ui/Feedback'
+import { Disclosure } from '../ui/Disclosure'
 
 /** The tone of the interface for a state of a host. */
 export function toneOf(s: HostState): Tone {
@@ -73,13 +74,12 @@ export function StateBadge({ state }: { state: HostState }) {
 /** What the colours of the marks mean. */
 export function StateLegend() {
   return (
-    <details class="group mx-2 mt-2 text-xs text-muted-foreground">
-      <summary class="cursor-pointer list-none rounded px-2 py-1 hover:text-foreground">{t('What the colors mean')}</summary>
+    <Disclosure title={t('What the colors mean')} class="mx-3 mt-2 text-xs text-muted-foreground">
       <ul class="mt-1 space-y-1.5 px-2 pb-2">
         {LEGEND_STATES.map((s) => <li key={s} class="flex gap-2"><span class="flex w-[18px] shrink-0 justify-center"><StateDot state={s} /></span><span class="-mt-1"><strong class="font-medium text-foreground">{stateName(s)}</strong> {stateHelp(s)}</span></li>)}
         <li class="flex gap-2"><span class="flex w-[18px] shrink-0 justify-center" aria-hidden="true"><Icon name="folder-fill" /></span><span class="-mt-1"><strong class="font-medium text-foreground">{t('Folder')}</strong> {t('Its mark shows the worst state of the hosts inside')}</span></li>
       </ul>
-    </details>
+    </Disclosure>
   )
 }
 
@@ -160,7 +160,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
 
   // Folder names are set stronger than host names, so the two read apart even without their marks.
   const rowClass = (x: Target, on: boolean) => cn(
-    'flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:h-10',
+    'flex h-8 min-h-(--control-touch) min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:h-10',
     on ? 'bg-hover font-medium text-foreground' : cn(x.kind === 'folder' ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground', 'hover:bg-hover'),
     dragging === x.id && 'opacity-50',
     hint?.id === x.id && (hint.zone === 'into' ? 'ring-2 ring-ring' : hint.zone === 'before' ? 'shadow-[inset_0_2px_0_var(--ring)]' : 'shadow-[inset_0_-2px_0_var(--ring)]'),
@@ -195,7 +195,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
               <li key={x.id}>
                 <div class="flex items-center">
                   {filled ? (
-                    <button type="button" class="grid h-8 w-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-hover pointer-coarse:h-10" tabIndex={-1}
+                    <button type="button" class="grid h-8 min-h-(--control-touch) w-6 min-w-(--control-touch) shrink-0 place-items-center rounded text-muted-foreground hover:bg-hover pointer-coarse:h-10" tabIndex={-1}
                       aria-expanded={open} aria-label={open ? t('Fold {name}', { name: x.name }) : t('Unfold {name}', { name: x.name })} onClick={() => toggle(x.id)}>
                       <Icon name={open ? 'down' : 'right'} class="size-3.5" />
                     </button>

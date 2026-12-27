@@ -12,8 +12,14 @@ func TestDocumentedExamplesAreAccepted(t *testing.T) {
 		"mail":       "smtp://user:password@mail.example.org:587/?from=spng@example.org&to=me@example.org",
 		"webhook":    "generic+https://example.org/hook",
 		"gotify":     "gotify://gotify.example.org/AbCdEfGhIjKlMnO",
-		"discord":    "discord://abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmno@123456789012345678",
-		"pushover":   "pushover://shoutrrr:apitoken1234567890123456789012@userkey123456789012345678901234",
+		// as the guided form of the interface writes them (web/src/channels.test.ts)
+		"ntfy form":     "ntfy://me:p%40ss%3A%2F%3F%23@10.0.0.5:8080/a_b?disabletls=yes",
+		"telegram form": "telegram://110201543:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw@telegram?chats=-100123,%40news",
+		"mail form":     "smtp://spng%40example.org:a%26b@mail.example.org:587/?from=spng@example.org&to=me@example.org,you%2Bx@example.org",
+		"gotify form":   "gotify://example.org/gotify/AbCdEfGhIjKlMnO?disabletls=yes",
+		"webhook form":  "generic+http://example.org/hook?key=1",
+		"discord":       "discord://abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmno@123456789012345678",
+		"pushover":      "pushover://shoutrrr:apitoken1234567890123456789012@userkey123456789012345678901234",
 	}
 	for name, u := range examples {
 		if err := (Shoutrrr{}).Validate(u); err != nil {

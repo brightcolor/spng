@@ -8,6 +8,7 @@ import { Button, buttonClass, cn } from '../ui/Button'
 import { Segmented, Switch } from '../ui/Controls'
 import { inputClass, toast } from '../ui/Feedback'
 import { Menu, Popover } from '../ui/Menu'
+import { useApp } from '../state'
 import { Icon } from './Icon'
 
 /** The value of an <input type="datetime-local"> for a time: local time without seconds. */
@@ -64,6 +65,7 @@ function CustomRange({ gv, onDone }: { gv: GraphView; onDone: () => void }) {
 export function GraphToolbar({ gv, smokeSwitch = true, heading, children }: { gv: GraphView; smokeSwitch?: boolean; heading?: string; children?: ComponentChildren }) {
   const { view, bounds, live, log, smoke, minMs, maxMs, show } = gv
   const narrow = useNarrow()
+  const { openKeys } = useApp()
 
   const copyLink = async () => {
     try {
@@ -113,6 +115,7 @@ export function GraphToolbar({ gv, smokeSwitch = true, heading, children }: { gv
           <>
             <Switch label={t('Logarithmic scale')} checked={log} onChange={(next) => show(view, { log: next }, true)} />
             {smokeSwitch && <Switch label={t('Smoke')} checked={smoke} onChange={(next) => show(view, { smoke: next }, true)} />}
+            <button type="button" class={icon} aria-label={t('Mouse and keys of the graph')} title={t('Mouse and keys of the graph')} aria-haspopup="dialog" onClick={openKeys}><Icon name="help" /></button>
             <button type="button" class={icon} aria-label={t('Copy link')} title={t('Copy the link to exactly this view')} onClick={() => void copyLink()}><Icon name="link" /></button>
           </>
         )}

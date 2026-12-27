@@ -1,5 +1,5 @@
 // Canvas drawing of the smoke graph. The calculations live in math.ts; this file only paints.
-import { buildGeometry, logAxis, lossColor, niceTicks, yMaxFor, yScale, type Point } from './math'
+import { buildGeometry, logAxis, lossColor, niceTicks, topMarks, yMaxFor, yScale, type Point, type TopRule } from './math'
 
 export interface Palette {
   background: string
@@ -22,6 +22,8 @@ export interface DrawOptions {
   palette: Palette
   /** Logarithmic value axis; the default is linear. */
   logScale?: boolean
+  /** Keeps a few very slow answers from setting the linear scale. */
+  top?: TopRule
   /** Draw the smoke bands; the default is true. */
   showSmoke?: boolean
   /** Moments worth a dashed line, such as a new address of the host (ms). */
@@ -38,6 +40,8 @@ export interface Plot {
   height: number
   from: number
   to: number
+  /** The value at the upper edge of the plot. */
+  max: number
   /** Pixel y of a value in ms, measured from the top of the plot. */
   yOf: (v: number) => number
   palette: Palette
@@ -82,7 +86,8 @@ export function drawLayer(ctx: CanvasRenderingContext2D, plot: Plot | null, o: L
     for (const d of o.marker.dots) {
       ctx.fillStyle = d.color
       ctx.beginPath()
-      ctx.arc(x, plot.yOf(d.value), d.radius, 0, Math.PI * 2)
+      ctx.arc(x, Math.max(d.radius, plot.yOf(d.value)), d.radius, // an answer above the plot: the dot stays at its edge
+         0, Math.PI * 2)
       ctx.fill()
       if (d.ring) {
         ctx.strokeStyle = d.ring
@@ -185,6 +190,24 @@ export function paintAxes(
   }
 }
 
+/** Half the width of the mark for an answer above the plot; the mark is as high as it is wide. */
+const TOP_MARK = 3.5
+
+/** Paints a small triangle at the upper edge of the plot wherever an answer lies above it. */
+export function paintTopMarks(ctx: CanvasRenderingContext2D, xs: number[], color: string): void {
+  ctx.fillStyle = color
+  for (const x of xs) {
+    ctx.beginPath()
+    ctx.moveTo(x, 0)
+    ctx.lineTo(x + TOP_MARK, TOP_MARK * 2)
+    ctx.lineTo(x - TOP_MARK, TOP_MARK * 2)
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+/** Marks closer together than this many pixels become one. */
+export const TOP_MARK_SPACING = TOP_MARK * 3
+
 /** Paints the graph and says where its plot lies; null when the canvas is too small for one. */
 export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOptions): Plot | null {
   const { palette: pal } = o
@@ -198,7 +221,7 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
   const plotH = o.height - MARGIN.top - MARGIN.bottom
   if (plotW <= 10 || plotH <= 10) return null
   const log = o.logScale ? logAxis(points) : null
-  const axis = log ? { ticks: log.ticks, max: log.max } : niceTicks(yMaxFor(points))
+  const axis = log ? { ticks: log.ticks, max: log.max } : niceTicks(yMaxFor(points, o.top))
   const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: log?.min }
   const yOf = yScale(view)
 
@@ -274,6 +297,7 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
       })
     }
   }
+  if (!log) paintTopMarks(ctx, topMarks(points, axis.max, (ms) => ((ms - o.from) / span) * plotW, TOP_MARK_SPACING), pal.hover)
   if (o.marks?.length) {
     ctx.strokeStyle = pal.text
     ctx.lineWidth = 1
@@ -289,7 +313,7 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
     ctx.setLineDash([])
   }
   ctx.restore()
-  return { left: MARGIN.left, top: MARGIN.top, width: plotW, height: plotH, from: o.from, to: o.to, yOf, palette: pal }
+  return { left: MARGIN.left, top: MARGIN.top, width: plotW, height: plotH, from: o.from, to: o.to, max: axis.max, yOf, palette: pal }
 }
 
 /** Reads the colors from the CSS custom properties, so the graph follows light and dark mode. */

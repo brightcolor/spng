@@ -144,7 +144,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
       </div>
       {!onFolder && (
         <div class="min-w-0 cursor-pointer" onClick={onSelect} aria-hidden="true">
-          <SmokeGraph compact height="h-12" title={label} rangeText="" empty={emptyGraphText(rows[0]?.status ?? check.status)} points={data?.points ?? []} from={from} to={to} stepSeconds={stepSeconds} lossSteps={app.lossSteps} />
+          <SmokeGraph compact height="h-12" title={label} rangeText="" empty={emptyGraphText(rows[0]?.status ?? check.status)} points={data?.points ?? []} from={from} to={to} stepSeconds={stepSeconds} lossSteps={app.lossSteps} top={app.graphTop} />
         </div>
       )}
       <div class="flex flex-wrap items-center gap-2 md:justify-end">

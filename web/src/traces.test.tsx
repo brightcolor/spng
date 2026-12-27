@@ -132,8 +132,7 @@ describe('traces of a host', () => {
       'GET /api/v1/targets/2/traces': json(200, { traces: [record(13, 'alarm', { status: 'failed', error: 'The trace did not finish in the time that the settings allow.', reached: false, hops: [] })] }),
     })
     render(<Traces targetId={2} />)
-    expect(await screen.findByText(/failed/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Alarm/ }))
+    expect((await screen.findAllByText(/failed/)).length).toBeGreaterThan(0)
     expect(await screen.findByText(/did not finish in the time that the settings allow/)).toBeTruthy()
   })
 

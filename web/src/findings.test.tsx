@@ -49,7 +49,7 @@ describe('the notice about active alarms', () => {
     render(<AlarmNotice alarms={alarms} />)
     const names = screen.getByText('Sites / Hamburg / VPN gateway').closest('[data-names]') as HTMLElement
     expect(names.className.split(' ')).toEqual(expect.arrayContaining(['max-sm:hidden']))
-    expect(screen.getByText('1 alarm is active.').closest('[data-names]')).toBeNull()
+    expect(screen.getByText('1 host has an active alarm.').closest('[data-names]')).toBeNull()
     expect(screen.getByRole('link', { name: 'Open alarms' }).closest('[data-names]')).toBeNull()
   })
 })

@@ -39,7 +39,7 @@ function AddSatellite({ onClose, onAdded, onIssued }: { onClose: () => void; onA
     } catch (err) { setError(err) } finally { setBusy(false) }
   }
   return (
-    <Dialog title={t('Add satellite')} description={t('Give the measuring point a name, for example the place it stands at. The next step shows how to install it there.')} onClose={onClose}>
+    <Dialog title={t('Add satellite')} description={t('Give the place a name, for example the town or the building. The next step shows how to install it there.')} onClose={onClose}>
       <form class="space-y-4" aria-label={t('Add satellite')} onSubmit={save} noValidate>
         <Field label={t('Name')}><input class={inputClass} type="text" value={name} placeholder={t('Office')} onInput={(e) => setName(e.currentTarget.value)} autofocus /></Field>
         <Alert error={error} />
@@ -263,7 +263,7 @@ export function Satellites() {
       <PageHeader title={t('Satellites')}
         description={t('Measure your hosts from more places than this server. Each place gets its own line in the graph and its own alarms.')}
         actions={<Button variant="default" onClick={() => setAdding('satellite')}><Icon name="plus" />{t('Add satellite')}</Button>} />
-      <div class="max-w-4xl space-y-8">
+      <div class="space-y-8">
         <Alert error={error} />
         <Alert error={actionError} />
         {paths && <SatelliteExplainer open={satellites.length === 0} />}
@@ -289,7 +289,7 @@ export function Satellites() {
           </ul>
         </section>
         <section aria-labelledby="path-groups">
-          <SectionTitle id="path-groups" actions={<Button size="sm" onClick={() => setAdding('group')}><Icon name="plus" />{t('Add group')}</Button>}>{t('Groups')}</SectionTitle>
+          <SectionTitle id="path-groups" actions={<Button size="sm" onClick={() => setAdding('group')}><Icon name="plus" />{t('Add group')}</Button>}>{t('Groups of places')}</SectionTitle>
           <p class="mb-3 text-muted-foreground">{t('A check that chooses a group measures from every place in it, also from places added to the group later.')}</p>
           {groups.length === 0
             ? <Empty title={t('No group yet.')} body={t('A group bundles places, for example two satellites, so a check can choose them in one tick.')} />

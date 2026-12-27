@@ -8,6 +8,7 @@ import { Icon } from './Icon'
 import { navigate } from '../router'
 import { pathOf, targetPath, useApp } from '../state'
 import { t } from '../i18n'
+import { Disclosure } from '../ui/Disclosure'
 
 /** Dialog for adding a host: paste an address, see what the server finds, confirm. */
 export function AddHost({ parentId, onClose }: { parentId: number; onClose: () => void }) {
@@ -117,12 +118,11 @@ export function AddHost({ parentId, onClose }: { parentId: number; onClose: () =
                 {folders.map((f) => <option key={f.id} value={f.id}>{pathOf(app.targets, f.id)}</option>)}
               </select>
             </Field>
-            <details class="group rounded-lg border">
-              <summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Icon name="right" class="size-3.5 transition-transform group-open:rotate-90" />{t('Advanced')}</summary>
+            <Disclosure title={t('Advanced')} framed>
               <div class="border-t p-3">
                 <Field label={t('Measuring interval in seconds (empty uses the server setting)')}><input class={inputClass} type="number" min={5} value={step} onInput={(e) => setStep(e.currentTarget.value)} /></Field>
               </div>
-            </details>
+            </Disclosure>
             <Alert error={error} />
           </>
         )}

@@ -482,9 +482,14 @@ export function failureFor(status: number, body: unknown, rawText = ''): ApiErro
   return new ApiError('request_failed', 'The request was not accepted.' + tail, 'Reload the page and try again.', status)
 }
 
-export function networkFailure(err: unknown): ApiError {
-  if (err instanceof DOMException && err.name === 'AbortError') {
+/** What went wrong when no complete answer arrived. `timedOut` says that the time limit of the request ended it;
+ * a browser also stops requests for reasons of its own, such as a page that is left or a computer that sleeps. */
+export function networkFailure(err: unknown, timedOut = false): ApiError {
+  if (timedOut) {
     return new ApiError('timeout', 'The server took too long to answer.', 'Try again. If it keeps happening, the server may be overloaded or unreachable.', 0)
+  }
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return new ApiError('interrupted', 'The request was interrupted before the answer was complete.', 'Try again. This happens when the browser stops a request, for example while the computer goes to sleep.', 0)
   }
   return new ApiError('network', 'Smokeping-ng cannot be reached.', 'Check your network connection and whether the server is running, then reload the page.', 0)
 }
@@ -503,7 +508,8 @@ async function request<T>(method: string, path: string, body?: unknown, timeoutM
   // without a body, which keeps forms of other sites out.
   const changes = method === 'POST' || method === 'PUT' || method === 'PATCH'
   const upload = typeof Blob !== 'undefined' && body instanceof Blob
-  const timer = setTimeout(() => controller.abort(), timeoutMs ?? (upload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS))
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; controller.abort() }, timeoutMs ?? (upload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS))
   let resp: Response
   try {
     resp = await fetch(path, {
@@ -515,14 +521,14 @@ async function request<T>(method: string, path: string, body?: unknown, timeoutM
     })
   } catch (err) {
     clearTimeout(timer)
-    throw networkFailure(err)
+    throw networkFailure(err, timedOut)
   }
   // The limit stays in force until the body is here: an answer can stop halfway.
   let text: string
   try {
     text = await resp.text()
   } catch (err) {
-    throw networkFailure(err)
+    throw networkFailure(err, timedOut)
   } finally {
     clearTimeout(timer)
   }
