@@ -76,11 +76,11 @@ func TestAddCheckRejectsBadSettingsReadably(t *testing.T) {
 
 	resp, out := h.call("POST", url, map[string]any{"kind": "tcp", "settings": map[string]any{}})
 	e, _ := out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "invalid_port" {
+	if resp.StatusCode != 422 || e["code"] != "invalid_port" {
 		t.Errorf("tcp without a port: %d %v, want 400 invalid_port", resp.StatusCode, out)
 	}
 	resp, out = h.call("POST", url, map[string]any{"kind": "gopher"})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
 		t.Errorf("unknown kind: %d %q, want the list of kinds", resp.StatusCode, errMessage(out))
 	}
 	if resp, _ := h.call("POST", "/api/v1/targets/9999/checks", map[string]any{"kind": "icmp"}); resp.StatusCode != 404 {
@@ -97,7 +97,7 @@ func TestDNSCheckOnAnIPAddressNeedsAName(t *testing.T) {
 	id := h.hostAt("Resolver", "10.0.0.53")
 	resp, out := h.call("POST", "/api/v1/targets/"+itoa(id)+"/checks", map[string]any{"kind": "dns"})
 	e, _ := out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "invalid_dns_name" || !strings.Contains(errMessage(out), "A DNS check on an IP address needs the name to ask for. Enter the name in the field name.") {
+	if resp.StatusCode != 422 || e["code"] != "invalid_dns_name" || !strings.Contains(errMessage(out), "A DNS check on an IP address needs the name to ask for. Enter the name in the field name.") {
 		t.Errorf("%d %v, want 400 invalid_dns_name with its hint", resp.StatusCode, out)
 	}
 	resp, out = h.call("POST", "/api/v1/targets/"+itoa(id)+"/checks", map[string]any{"kind": "dns", "settings": map[string]any{"name": "example.org"}})
@@ -181,7 +181,7 @@ func TestKeepingAMaskedHeaderKeepsTheStoredValue(t *testing.T) {
 
 	resp, out = h.call("PATCH", url, map[string]any{"settings": map[string]any{"headers": []string{"X-Other: ••••••"}}})
 	e, _ := out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "header_value_missing" || !strings.Contains(errMessage(out), "The header X-Other has no saved value to keep. Enter the value again.") {
+	if resp.StatusCode != 422 || e["code"] != "header_value_missing" || !strings.Contains(errMessage(out), "The header X-Other has no saved value to keep. Enter the value again.") {
 		t.Errorf("unknown masked header: %d %v, want 400 header_value_missing", resp.StatusCode, out)
 	}
 }
@@ -246,7 +246,7 @@ func TestTestEndpointShowsTheAnswerOfAnHTTPCheck(t *testing.T) {
 		t.Errorf("answer = %v", a)
 	}
 	resp, out = h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "http", "settings": map[string]any{"method": "GET", "body": "{}"}})
-	if resp.StatusCode != 400 || !strings.Contains(fmt.Sprint(out), "POST, PUT, PATCH, DELETE") {
+	if resp.StatusCode != 422 || !strings.Contains(fmt.Sprint(out), "POST, PUT, PATCH, DELETE") {
 		t.Errorf("a body with GET must be refused with the methods that take one: %d %v", resp.StatusCode, out)
 	}
 }
@@ -297,7 +297,7 @@ func TestTestEndpointUsesTheStoredValueOfAMaskedHeader(t *testing.T) {
 	}
 	resp, out = h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "http", "settings": map[string]any{"headers": []string{"Authorization: ••••••"}}})
 	e, _ := out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "header_value_missing" {
+	if resp.StatusCode != 422 || e["code"] != "header_value_missing" {
 		t.Errorf("a masked value without a saved check: %d %v, want header_value_missing", resp.StatusCode, out)
 	}
 }
@@ -313,12 +313,12 @@ func TestTestEndpointRefusesAFolderAndBadKinds(t *testing.T) {
 	}
 	id := h.hostAt("H", "192.0.2.1")
 	resp, out = h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "gopher"})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
 		t.Errorf("kind: %d %q", resp.StatusCode, errMessage(out))
 	}
 	resp, out = h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "tcp", "settings": map[string]any{}})
 	e, _ = out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "invalid_port" {
+	if resp.StatusCode != 422 || e["code"] != "invalid_port" {
 		t.Errorf("settings: %d %v", resp.StatusCode, out)
 	}
 	if len(h.sched.tests) != 0 {
@@ -361,7 +361,7 @@ func TestCreateHostAcceptsProposalsWithSettings(t *testing.T) {
 		"checks": []map[string]any{{"kind": "tcp", "settings": map[string]any{}}},
 	})
 	e, _ := out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "invalid_port" {
+	if resp.StatusCode != 422 || e["code"] != "invalid_port" {
 		t.Errorf("a proposal without a port: %d %v, want 400 invalid_port", resp.StatusCode, out)
 	}
 	_, list := h.call("GET", "/api/v1/targets", nil)

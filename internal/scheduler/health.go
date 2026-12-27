@@ -62,7 +62,7 @@ func (s *Scheduler) Health() Health {
 		stats[id] = *st
 	}
 	parallel := cap(s.sem)
-	vals, writeProblem, others := s.vals, s.writeProblem, s.others
+	vals, writeProblem, tidyProblem, others := s.vals, s.writeProblem, s.tidyProblem, s.others
 	s.mu.Unlock()
 	if parallel == 0 {
 		parallel = vals.Int("check.max_parallel")
@@ -70,6 +70,9 @@ func (s *Scheduler) Health() Health {
 	h := assess(stats, parallel, vals, s.clock.Now())
 	if writeProblem != "" {
 		h.Problems = append([]string{"Finished rounds cannot be saved: " + strings.TrimSuffix(writeProblem, ".") + ". They wait in memory and are saved as soon as the database takes them; a restart loses them. Check the disk space of the data folder and whether another program holds the database."}, h.Problems...)
+	}
+	if tidyProblem != "" {
+		h.Problems = append(h.Problems, "Old rounds are not condensed and deleted, so the database keeps growing: "+strings.TrimSuffix(tidyProblem, ".")+". Correct the setting retention.rollups, or look at the server log when the setting is fine.")
 	}
 	for _, problems := range others {
 		h.Problems = append(h.Problems, problems()...)

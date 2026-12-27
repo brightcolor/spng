@@ -1,14 +1,14 @@
 # Build the web interface, then the program with the interface embedded, then a small image that runs as a normal user.
 # The web interface and the program are built on the machine that runs the build (no emulation) and the program
 # is cross-compiled for the target platform, so the arm64 image builds as fast as the amd64 one.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -26,7 +26,7 @@ RUN apk add --no-cache libcap && setcap cap_net_raw+p /out/spng
 # The data folder belongs to the unprivileged user of the image, so a fresh volume is writable.
 RUN mkdir -p /out/data && chown 65532:65532 /out/data
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/spng /usr/local/bin/spng
 COPY --from=build --chown=65532:65532 /out/data /data
 ENV SPNG_DATA_DIR=/data SPNG_SERVER_LISTEN=:8080

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/config"
 	"github.com/brightcolor/spng/internal/contain"
+	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/secret"
 	"github.com/brightcolor/spng/internal/store"
 )
@@ -404,7 +406,7 @@ func (s *Service) sendWaiting(ctx context.Context, force bool) {
 	for _, m := range expired {
 		msg := fmt.Sprintf("The message %q was given up after %d hours, because the channel could not be reached in that time. Check the address of the channel and send a test message.",
 			m.Title, int(keep.Hours()))
-		_ = s.st.RecordDelivery(bg, m.ChannelID, s.now(), false, msg)
+		_ = s.st.RecordDelivery(bg, m.ChannelID, s.now(), false, msg, "")
 		s.log.Warn(msg, "channel_id", m.ChannelID)
 	}
 	ids, err := s.st.WaitingChannels(ctx)
@@ -512,18 +514,18 @@ func (s *Service) send(ctx context.Context, ch store.Channel, title, body string
 	raw, err := s.cipher.Open(ch.URLSealed)
 	if err != nil {
 		msg := fmt.Sprintf("The address of the channel %q cannot be read: %v. Open the channel and enter the address again.", ch.Name, err)
-		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), false, msg)
+		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), false, msg, "")
 		s.log.Error(msg)
 		return err
 	}
 	err = s.attempt(ctx, raw, title, body)
 	if err != nil {
-		msg := Failure(raw, err)
-		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), false, msg)
-		s.log.Warn("A notification could not be delivered.", "channel", ch.Name, "problem", msg)
+		msg, detail := Explain(raw, err), Detail(raw, err)
+		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), false, msg, detail)
+		s.log.Warn("A notification could not be delivered.", "channel", ch.Name, "problem", msg, "detail", detail)
 		return fmt.Errorf("%s", msg)
 	}
-	_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), true, "")
+	_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), true, "", "")
 	return nil
 }
 
@@ -606,7 +608,7 @@ func (s *Service) Save(ctx context.Context, id int64, in ChannelInput) (ChannelV
 	}
 	if in.URL != nil {
 		raw := strings.TrimSpace(*in.URL)
-		if err := s.checkAddress(raw); err != nil {
+		if err := s.checkAddress(ctx, raw); err != nil {
 			return ChannelView{}, err
 		}
 		sealed, err := s.cipher.Seal(raw)
@@ -637,7 +639,7 @@ func (s *Service) Save(ctx context.Context, id int64, in ChannelInput) (ChannelV
 }
 
 // checkAddress explains what is wrong with an address, without repeating its secret parts.
-func (s *Service) checkAddress(raw string) error {
+func (s *Service) checkAddress(ctx context.Context, raw string) error {
 	scheme := SchemeOf(raw)
 	if scheme == "" {
 		return apperr.New("channel_address_invalid", "The address has no service in front of \"://\".",
@@ -659,7 +661,23 @@ func (s *Service) checkAddress(raw string) error {
 			fmt.Sprintf("The address for %s is not complete or not correct: %s.", scheme, strings.TrimRight(Redact(err.Error(), raw), ". ")),
 			"Compare it with the example for this service in the documentation of Shoutrrr and enter it again.")
 	}
-	return nil
+	return s.checkNetwork(ctx, raw)
+}
+
+// checkNetwork refuses an address whose host lies in a denied network, so that a person learns it when the channel
+// is saved. The sender asks again at every connection.
+func (s *Service) checkNetwork(ctx context.Context, raw string) error {
+	guard, err := NetworkGuard(s.values().List(deniedSetting))
+	if err != nil || guard == nil {
+		return err
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.values().Duration("notify.send_timeout_seconds"))
+	defer cancel()
+	return probe.CheckAddress(ctx, u.Hostname(), guard)
 }
 
 // Remove deletes a channel.
@@ -670,6 +688,8 @@ type TestResult struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message"`
 	Hint    string `json:"hint"`
+	// Detail is the technical text behind a failure, without the secret parts of the address.
+	Detail string `json:"detail,omitempty"`
 }
 
 // MailHint tells people to look in the spam folder; every text that announces a mail carries it.
@@ -696,20 +716,20 @@ func (s *Service) Test(ctx context.Context, id int64, raw string) (TestResult, e
 		}
 	}
 	raw = strings.TrimSpace(raw)
-	if err := s.checkAddress(raw); err != nil {
+	if err := s.checkAddress(ctx, raw); err != nil {
 		return TestResult{}, err
 	}
 	scheme := SchemeOf(raw)
 	err := s.attemptOnce(ctx, raw)
 	if id != 0 {
-		problem := ""
+		problem, detail := "", ""
 		if err != nil {
-			problem = Failure(raw, err)
+			problem, detail = Explain(raw, err), Detail(raw, err)
 		}
-		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), id, s.now(), err == nil, problem)
+		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), id, s.now(), err == nil, problem, detail)
 	}
 	if err != nil {
-		return TestResult{OK: false, Message: Failure(raw, err), Hint: "Check the address, the access data of the service and that this server can reach it."}, nil
+		return TestResult{OK: false, Message: Explain(raw, err), Detail: Detail(raw, err)}, nil
 	}
 	return TestResult{OK: true, Message: "The test message was handed to " + scheme + ".", Hint: MailHint(scheme)}, nil
 }

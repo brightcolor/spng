@@ -80,6 +80,8 @@ export interface RowStatus {
   /** Time of the newest round (ISO). */
   at?: string
   rounds: number
+  /** When the first round of an unbroken run without any answer started (ISO); only while nothing answers. */
+  silentSince?: string
 }
 export interface PathSelection {
   paths: number[]
@@ -242,6 +244,10 @@ export interface Suggestion {
 }
 export interface SettingItem {
   key: string
+  /** The readable name, as the messages of the server call it. */
+  title?: string
+  /** The section of the settings page. */
+  group?: string
   value: string
   default: string
   saved: boolean
@@ -263,6 +269,18 @@ export interface User {
   name: string
   role: string
 }
+/** One entry of the activity log. */
+export interface AuditEntry {
+  id: number
+  at: string
+  action: string
+  title: string
+  /** Empty when the name typed at a failed sign-in belongs to nobody. */
+  user: string
+  client: string
+  subject: string
+  detail: string
+}
 /** Two-step sign-in of the own account. */
 export interface TwoFactor {
   enabled: boolean
@@ -282,6 +300,7 @@ export interface TotpSetup {
   period: number
   expiresAt: string
 }
+export interface AddressChange { at: string; from: string; to: string }
 export interface SeriesResponse {
   targetId: number
   checkId: number
@@ -289,6 +308,8 @@ export interface SeriesResponse {
   from: string
   to: string
   points: Point[]
+  /** When the host moved to another address in this range. */
+  addressChanges?: AddressChange[]
   lastError: string
   /** What is wrong around the latest round although it ran; missing from an older server. */
   notice?: string
@@ -403,6 +424,8 @@ export interface Channel {
   lastAt: string | null
   lastOk: boolean | null
   lastError: string
+  /** The answer of the service word for word, for the details; empty when it says no more than lastError. */
+  lastErrorDetail?: string
   /** Messages that have not reached the channel yet and are tried again; missing on an older server. */
   waiting?: number
 }
@@ -416,6 +439,8 @@ export interface TestResult {
   ok: boolean
   message: string
   hint: string
+  /** The answer of the service word for word. */
+  detail?: string
 }
 export interface Status {
   setupRequired: boolean
@@ -528,6 +553,12 @@ export const api = {
   totpEnable: (code: string) => request<{ recoveryCodes: string[] }>('POST', `${base}/account/totp/enable`, { code }),
   totpDisable: (password: string, code: string) => request<void>('POST', `${base}/account/totp/disable`, { password, code }),
   totpRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>('POST', `${base}/account/totp/recovery-codes`, { password, code }),
+  changePassword: (password: string, newPassword: string, code?: string) => request<void>('POST', `${base}/account/password`, { password, newPassword, ...(code ? { code } : {}) }),
+  /** The activity log, newest first; before continues after that entry. */
+  audit: async (before?: number) => {
+    const r = await request<{ events: AuditEntry[] | null; more: boolean }>('GET', `${base}/audit${before ? `?before=${before}` : ''}`)
+    return { events: r.events ?? [], more: Boolean(r.more) }
+  },
   logout: () => request<void>('DELETE', `${base}/session`),
   me: () => request<{ user: User }>('GET', `${base}/session`),
   targets: () => request<{ targets: Target[]; checks: Check[] }>('GET', `${base}/targets`),
@@ -538,7 +569,7 @@ export const api = {
   },
   createTarget: (body: { parentId?: number; kind: string; name?: string; address?: string; checks?: CheckProposal[] }) =>
     request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
-  patchTarget: (id: number, body: { name?: string; parentId?: number; index?: number; selection?: PathSelection | null }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
+  patchTarget: (id: number, body: { name?: string; address?: string; parentId?: number; index?: number; selection?: PathSelection | null }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
   deleteTarget: (id: number) => request<void>('DELETE', `${base}/targets/${id}`),
   /** Creates a host from another one with copies of its checks and alert rules; measurements stay with the source. */
   cloneTarget: (id: number, body: { name?: string; address: string; parentId?: number }) =>

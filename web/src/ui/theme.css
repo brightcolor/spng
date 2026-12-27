@@ -69,6 +69,14 @@
   --card-min: 22rem;
   --card-min-large: 26rem;
   --row-min: 17rem;
+  /* The least height of a line that is tapped: none with a mouse, a finger's width below the md breakpoint. */
+  --control-touch: 0px;
+}
+
+@media (width < 48rem) {
+  :root {
+    --control-touch: 2.75rem;
+  }
 }
 
 :root[data-theme='dark'] {

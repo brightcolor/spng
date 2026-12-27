@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	"rsc.io/qr"
@@ -28,9 +29,49 @@ func (s *server) guardAccount(w http.ResponseWriter, r *http.Request) (func(erro
 	}
 	return func(err error) {
 		if auth.IsSignInFailure(err) {
-			s.Auth.RecordFailure(client)
+			s.countFailure(r, client)
 		}
 	}, true
+}
+
+// countFailure counts a failed sign-in or code of an address and writes down when the address is blocked by it.
+func (s *server) countFailure(r *http.Request, client netip.Addr) {
+	if s.Auth.RecordFailure(client) {
+		s.record(r, "address_blocked", "", client.String(), "")
+	}
+}
+
+// passwordRequest changes the password of the own account.
+type passwordRequest struct {
+	Password    string `json:"password"`    // the current one
+	Code        string `json:"code"`        // needed when two-step sign-in is on
+	NewPassword string `json:"newPassword"` // the one from now on
+}
+
+func (s *server) changePassword(w http.ResponseWriter, r *http.Request, u auth.User) {
+	var req passwordRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	count, ok := s.guardAccount(w, r)
+	if !ok {
+		return
+	}
+	if err := s.Auth.ChangePassword(r.Context(), u.ID, req.Password, req.Code, req.NewPassword, s.sessionID(r)); err != nil {
+		count(err)
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// sessionID returns the session of the request, to keep it signed in while others end.
+func (s *server) sessionID(r *http.Request) string {
+	if c, err := r.Cookie(s.Auth.CookieName()); err == nil {
+		return c.Value
+	}
+	return ""
 }
 
 func (s *server) twoFactorState(w http.ResponseWriter, r *http.Request, u auth.User) {
@@ -78,11 +119,7 @@ func (s *server) enableTwoFactor(w http.ResponseWriter, r *http.Request, u auth.
 		writeError(w, r, err)
 		return
 	}
-	var keep string
-	if c, err := r.Cookie(s.Auth.CookieName()); err == nil {
-		keep = c.Value
-	}
-	codes, err := s.Auth.EnableTwoFactor(r.Context(), u.ID, req.Code, keep)
+	codes, err := s.Auth.EnableTwoFactor(r.Context(), u.ID, req.Code, s.sessionID(r))
 	if err != nil {
 		writeError(w, r, err)
 		return

@@ -137,7 +137,7 @@ func TestAddCheckKeepsTheKindOfTheSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp, out := h.call("POST", "/api/v1/targets/"+itoa(a)+"/checks", map[string]any{"kind": "http", "copyFrom": c.ID, "settings": map[string]any{}})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "A copy keeps the kind of its check.") {
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "A copy keeps the kind of its check.") {
 		t.Errorf("copy = %d %v", resp.StatusCode, out)
 	}
 }
@@ -150,7 +150,7 @@ func TestAddCheckWithoutCopyFromRefusesMaskedHeaders(t *testing.T) {
 	resp, out := h.call("POST", "/api/v1/targets/"+itoa(a)+"/checks", map[string]any{
 		"kind": "http", "settings": map[string]any{"headers": []string{"X-Key: " + MaskedValue}},
 	})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "no saved value") {
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "no saved value") {
 		t.Errorf("add = %d %v, want header_value_missing", resp.StatusCode, out)
 	}
 }

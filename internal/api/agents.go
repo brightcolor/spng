@@ -61,7 +61,7 @@ func (s *server) agentJobs(w http.ResponseWriter, r *http.Request, p store.Path)
 
 func (s *server) agentResults(w http.ResponseWriter, r *http.Request, p store.Path) {
 	var b agenthub.Batch
-	if err := decode(w, r, &b); err != nil {
+	if err := decodeLenient(w, r, &b); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -78,7 +78,7 @@ func (s *server) agentResults(w http.ResponseWriter, r *http.Request, p store.Pa
 
 func (s *server) agentTraces(w http.ResponseWriter, r *http.Request, p store.Path) {
 	var res agenthub.TraceResult
-	if err := decode(w, r, &res); err != nil {
+	if err := decodeLenient(w, r, &res); err != nil {
 		writeError(w, r, err)
 		return
 	}

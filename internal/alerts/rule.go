@@ -24,6 +24,10 @@ func Validate(r store.AlertRule, vals config.Values) error {
 		if r.RaiseAbove < 0 || r.RaiseAbove > 100 {
 			return bad("The loss limit that starts an alarm is %s %%, but it must lie between 0 and 100.", num(r.RaiseAbove), "Enter a share of lost pings in percent, for example 20.")
 		}
+		if r.RaiseAbove == 100 {
+			return apperr.New("invalid_limit", "A loss limit of 100 % never starts an alarm: an alarm starts when the loss is above the limit, and loss cannot be above 100 %.",
+				"Use 99 for a host that answers nothing.")
+		}
 		if r.ClearBelow < 0 || r.ClearBelow > 100 {
 			return bad("The loss limit that ends an alarm is %s %%, but it must lie between 0 and 100.", num(r.ClearBelow), "Enter a share of lost pings in percent, for example 5.")
 		}

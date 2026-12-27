@@ -56,6 +56,7 @@ func ruleRollups(value string) *ruleError {
 	if re != nil {
 		return re
 	}
+	seen := map[int]bool{}
 	for _, p := range parts {
 		secs, days, ok := strings.Cut(p, ":")
 		s, err1 := strconv.Atoi(secs)
@@ -63,6 +64,10 @@ func ruleRollups(value string) *ruleError {
 		if !ok || err1 != nil || err2 != nil || s < 1 || d < 1 {
 			return &ruleError{fmt.Sprintf("%q is not a pair of bucket-seconds:days.", p), "Use positive numbers like 300:90."}
 		}
+		if seen[s] {
+			return &ruleError{fmt.Sprintf("the bucket size %d seconds appears twice.", s), "List every bucket size once."}
+		}
+		seen[s] = true
 	}
 	return nil
 }
@@ -145,7 +150,14 @@ func ruleLossColors(value string) *ruleError {
 	return nil
 }
 
+// maxCookieNameLength keeps the whole session cookie far below the 4096 bytes a browser stores; a longer cookie is
+// dropped without a word, and nobody could sign in any more.
+const maxCookieNameLength = 64
+
 func ruleCookieName(value string) *ruleError {
+	if len(value) > maxCookieNameLength {
+		return &ruleError{fmt.Sprintf("the name has %d characters, but at most %d are allowed.", len(value), maxCookieNameLength), "Choose a short name such as spng_session. Browsers drop a cookie that gets too long."}
+	}
 	if !cookiePattern.MatchString(value) {
 		return &ruleError{fmt.Sprintf("%q contains characters a cookie name cannot have.", value), "Use letters, digits, underscore and hyphen only."}
 	}

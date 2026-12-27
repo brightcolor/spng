@@ -93,7 +93,7 @@ func TestMailCheckKeepsPasswordWhenMasked(t *testing.T) {
 
 	resp, out = h.call("PATCH", url, map[string]any{"settings": map[string]any{"password": MaskedValue}})
 	e, _ := out["error"].(map[string]any)
-	if resp.StatusCode != 400 || e["code"] != "password_missing" || !strings.Contains(errMessage(out), "Enter the password again.") {
+	if resp.StatusCode != 422 || e["code"] != "password_missing" || !strings.Contains(errMessage(out), "Enter the password again.") {
 		t.Errorf("masked without a saved password: %d %v, want 400 password_missing", resp.StatusCode, out)
 	}
 }
@@ -188,7 +188,7 @@ func TestAWrongSignInNeedsALongEnoughStep(t *testing.T) {
 	if resp, out := h.call("PUT", "/api/v1/settings/probe.login.reject_min_interval_seconds", map[string]string{"value": "0"}); resp.StatusCode != 200 {
 		t.Fatalf("remove the limit: %d %v", resp.StatusCode, out)
 	}
-	if code, msg := add("ftp", reject, 10); code != 201 {
+	if code, msg := add("ssh", reject, 10); code != 201 {
 		t.Errorf("a step of 10 seconds without a limit: %d %q", code, msg)
 	}
 }

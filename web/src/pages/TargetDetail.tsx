@@ -48,7 +48,7 @@ export function TargetDetail({ id }: { id: number }) {
 function Actions({ target }: { target: Target }) {
   const app = useApp()
   const [cloning, setCloning] = useState(false)
-  const [editing, setEditing] = useState<'rename' | 'move' | null>(null)
+  const [editing, setEditing] = useState<'rename' | 'move' | 'address' | null>(null)
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('The change could not be saved.'), { kind: 'error', detail: e instanceof ApiError ? e.hint : t('Check the connection to the server and try again.') })
   const remove = async () => {
     const hosts = target.kind === 'folder' ? hostsBelow(app.targets, target.id).length : 0
@@ -73,6 +73,7 @@ function Actions({ target }: { target: Target }) {
     <>
       <Menu label={t('More actions for {label}', { label: target.name })} variant="outline" size="icon" items={[
         { label: t('Rename'), icon: 'edit', onSelect: () => setEditing('rename') },
+        target.kind === 'host' && { label: t('Change address'), icon: 'edit', onSelect: () => setEditing('address') },
         { label: t('Move'), icon: 'folder', onSelect: () => setEditing('move') },
         { label: t('Move up'), disabled: at <= 0, onSelect: () => void shift(at - 1) },
         { label: t('Move down'), disabled: at < 0 || at >= siblings.length - 1, onSelect: () => void shift(at + 1) },
@@ -159,11 +160,12 @@ function FolderView({ target }: { target: Target }) {
   )
 }
 
-/** Rename a host or folder, or move it into another folder. */
-function EditTarget({ target, mode, onClose }: { target: Target; mode: 'rename' | 'move'; onClose: () => void }) {
+/** Rename a host or folder, move it into another folder, or give a host another address. */
+function EditTarget({ target, mode, onClose }: { target: Target; mode: 'rename' | 'move' | 'address'; onClose: () => void }) {
   const app = useApp()
   const [name, setName] = useState(target.name)
   const [parent, setParent] = useState(target.parentId)
+  const [address, setAddress] = useState(target.address)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   // A folder cannot move into itself or one of its own subfolders.
@@ -173,8 +175,9 @@ function EditTarget({ target, mode, onClose }: { target: Target; mode: 'rename' 
   }
   const folders = app.targets.filter((x) => x.kind === 'folder' && !inside(x.id))
   const save = async () => {
-    const patch = mode === 'rename' ? { name: name.trim() } : { parentId: parent }
+    const patch = mode === 'rename' ? { name: name.trim() } : mode === 'address' ? { address: address.trim() } : { parentId: parent }
     if (mode === 'rename' && (!patch.name || patch.name === target.name)) return onClose()
+    if (mode === 'address' && (!patch.address || patch.address === target.address)) return onClose()
     if (mode === 'move' && parent === target.parentId) return onClose()
     setBusy(true)
     setError(null)
@@ -188,15 +191,19 @@ function EditTarget({ target, mode, onClose }: { target: Target; mode: 'rename' 
       setBusy(false)
     }
   }
-  const title = mode === 'rename' ? t('Rename {name}', { name: target.name }) : t('Move {name}', { name: target.name })
+  const title = mode === 'rename' ? t('Rename {name}', { name: target.name }) : mode === 'address' ? t('Change the address of {name}', { name: target.name }) : t('Move {name}', { name: target.name })
   return (
     <Dialog title={title} onClose={onClose} onSubmit={() => void save()}
       footer={<>
         <Button onClick={onClose}>{t('Cancel')}</Button>
-        <Button type="submit" variant="default" disabled={busy}>{busy ? t('Saving…') : mode === 'rename' ? t('Rename') : t('Move')}</Button>
+        <Button type="submit" variant="default" disabled={busy}>{busy ? t('Saving…') : mode === 'rename' ? t('Rename') : mode === 'address' ? t('Change address') : t('Move')}</Button>
       </>}>
       {mode === 'rename' ? (
         <Field label={t('Name')}><input class={inputClass} value={name} onInput={(e) => setName(e.currentTarget.value)} autofocus required /></Field>
+      ) : mode === 'address' ? (
+        <Field label={t('Address')} help={t('A host name or an IP address. The checks and measurements stay, and the graph marks the moment of the change.')}>
+          <input class={cn(inputClass, 'font-mono text-[13px]')} value={address} onInput={(e) => setAddress(e.currentTarget.value)} autocomplete="off" spellcheck={false} autofocus required />
+        </Field>
       ) : (
         <Field label={t('Folder')} help={t('A folder moves with everything inside it.')}>
           <select class={inputClass} value={parent} onChange={(e) => setParent(Number(e.currentTarget.value))} autofocus>
@@ -278,6 +285,8 @@ function HostView({ target }: { target: Target }) {
     }
   }) : []
 
+  const moves = (all ? many[measured[0]?.checkId ?? 0]?.addressChanges : data?.addressChanges) ?? []
+
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(rangeLabel(id)) }), (ms) => new Date(ms).toLocaleString())
   const step = check?.stepSeconds || app.stepSeconds
@@ -329,6 +338,7 @@ function HostView({ target }: { target: Target }) {
             title={[target.name, check && check.kind !== 'icmp' ? labelOf(check) : '', measured.length > 1 && picked ? t('via {place}', { place: picked.name }) : ''].filter(Boolean).join(' ')}
             rangeText={heading}
             points={data?.points ?? []}
+            moves={moves}
             from={bounds.from}
             to={bounds.to}
             stepSeconds={stepSeconds}
@@ -341,6 +351,11 @@ function HostView({ target }: { target: Target }) {
             onPan={gv.pan}
             onReset={gv.reset}
           />}
+          {moves.length > 0 && (
+            <ul class="space-y-1 text-[13px] text-muted-foreground" aria-label={t('Changes of the address')}>
+              {moves.map((m) => <li key={m.at}>{t('{time}: the address changed from {from} to {to}.', { time: new Date(m.at).toLocaleString(), from: m.from, to: m.to })}</li>)}
+            </ul>
+          )}
           {!all && check && <StagePanel checkId={data?.checkId ?? check.id} kind={check.kind} from={bounds.from} to={bounds.to} />}
         </>}
         {tab === 'checks' && <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />}

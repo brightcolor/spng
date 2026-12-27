@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -41,11 +42,12 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	sess, err := s.Auth.CreateFirstAdmin(r.Context(), req.Code, req.Username, req.Password)
 	if err != nil {
 		if errors.Is(err, auth.ErrBadSetupCode) {
-			s.Auth.RecordFailure(client)
+			s.countFailure(r, client)
 		}
 		writeError(w, r, err)
 		return
 	}
+	s.record(r, "setup", sess.User.Name, "", "")
 	s.setupDone.Store(true)
 	s.setSessionCookie(w, r, sess)
 	writeJSON(w, http.StatusOK, map[string]any{"user": sess.User})
@@ -72,20 +74,26 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	sess, err := s.Auth.SignIn(r.Context(), req.Username, req.Password, req.Code)
+	sess, err := s.Auth.SignIn(withClient(r.Context(), client), req.Username, req.Password, req.Code)
 	if err != nil {
 		if auth.IsSignInFailure(err) {
-			s.Auth.RecordFailure(client)
+			// Only the name of an existing account is written down: people type their password there by mistake.
+			s.record(r, "sign_in_failed", s.Auth.KnownName(r.Context(), req.Username), "", "")
+			s.countFailure(r, client)
 		}
 		writeError(w, r, err)
 		return
 	}
+	s.record(r, "sign_in", sess.User.Name, "", "")
 	s.setSessionCookie(w, r, sess)
 	writeJSON(w, http.StatusOK, map[string]any{"user": sess.User})
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.Auth.CookieName()); err == nil {
+		if u, err := s.Auth.Session(r.Context(), c.Value); err == nil {
+			s.record(r, "sign_out", u.Name, "", "")
+		}
 		_ = s.Auth.Logout(r.Context(), c.Value)
 	}
 	s.clearSessionCookie(w, r)
@@ -135,6 +143,11 @@ func (s *server) checkViews(r *http.Request) ([]checkView, error) {
 			return nil
 		}
 		st := status.Of(rounds, enabled, now, step, limits)
+		if st.Silent() {
+			st.SilentSince = s.silentSince(r.Context(), rowID, *st.At)
+		} else {
+			s.silent.forget(rowID)
+		}
 		return &st
 	}
 	out := make([]checkView, 0, len(checks))
@@ -230,6 +243,12 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 				writeError(w, r, err)
 				return
 			}
+			for _, c := range checks {
+				if c.Kind == p.Kind && s.fingerprint(c.Settings) == s.fingerprint(own) {
+					writeError(w, r, duplicateCheck(t, config.CheckLabel(p.Kind, own, host)))
+					return
+				}
+			}
 			checks = append(checks, store.Check{Kind: p.Kind, StepSeconds: step, Enabled: true, Settings: own})
 		}
 	default:
@@ -265,6 +284,7 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 		}
 		made = append(made, s.view(r.Context(), saved, created.Address))
 	}
+	note(r, created.Name, created.Address)
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
 }
@@ -357,6 +377,7 @@ func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 	if rules == nil {
 		rules = []store.AlertRule{}
 	}
+	note(r, host.Name, "copy of "+source.Name)
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"target": host, "checks": views, "rules": rules})
 }
@@ -364,6 +385,8 @@ func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 type patchTargetRequest struct {
 	Name     *string `json:"name"`
 	ParentID *int64  `json:"parentId"`
+	// Address moves a host to another address. Its checks and measurements stay, and the graph marks the moment.
+	Address *string `json:"address"`
 	// Index puts the item at this place in its folder, or in parentId when given, counted from 0.
 	Index *int `json:"index"`
 	// Selection sets the paths the checks of a host, or of every host in a folder, measure over; null follows the
@@ -381,6 +404,13 @@ func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 	if err := decode(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
+	}
+	var address string
+	if req.Address != nil {
+		if address, err = s.newAddress(r.Context(), id, *req.Address); err != nil {
+			writeError(w, r, err)
+			return
+		}
 	}
 	if req.Index != nil {
 		parent := int64(0)
@@ -408,6 +438,12 @@ func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 			return
 		}
 	}
+	if req.Address != nil {
+		if err := s.Store.ChangeAddress(r.Context(), id, address, s.Now()); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
 	if set, sel, err := parseSelectionField(req.Selection); err != nil {
 		writeError(w, r, err)
 		return
@@ -424,6 +460,44 @@ func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 	}
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"target": t})
+}
+
+// newAddress checks the address a host is to move to the way a new host is checked, and that its checks can measure
+// it. It returns the address in its normal form.
+func (s *server) newAddress(ctx context.Context, id int64, typed string) (string, error) {
+	host, err := s.Store.GetTarget(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if host.Kind != store.KindHost {
+		return "", apperr.New("target_not_host", fmt.Sprintf("%q is a folder and has no address.", host.Name), "Change the address of a host inside the folder.")
+	}
+	address, err := detect.Normalize(typed)
+	if err != nil {
+		return "", err
+	}
+	if address == host.Address {
+		return address, nil
+	}
+	if err := s.addressAllowed(address); err != nil {
+		return "", err
+	}
+	checks, err := s.Store.ListChecksForTarget(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	n := 0
+	for _, c := range checks {
+		if c.ParentID != 0 {
+			continue
+		}
+		n++
+		if _, numeric := netip.ParseAddr(address); numeric == nil && c.Kind == "dns" && c.Settings[config.CheckName] == nil {
+			return "", apperr.New("invalid_dns_name", fmt.Sprintf("The check %q asks for the name of this host, and an IP address has none.", config.CheckLabel(c.Kind, c.Settings, host.Address)),
+				"Enter the name to ask for in that DNS check first, then change the address.")
+		}
+	}
+	return address, s.roomForChecks(ctx, address, n)
 }
 
 type patchCheckRequest struct {
@@ -509,6 +583,12 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 		if err != nil {
 			writeError(w, r, err)
 			return
+		}
+		if s.fingerprint(own) != s.fingerprint(existing.Settings) { // saving a check again is no copy of another one
+			if err := s.refuseDuplicate(r.Context(), host, existing.Kind, own, id); err != nil {
+				writeError(w, r, err)
+				return
+			}
 		}
 		update.Settings = &own
 		newOwn = own
@@ -772,9 +852,15 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	if path.SourceAddress != "" {
 		probe["sourceAddress"] = path.SourceAddress
 	}
+	moves, err := s.Store.AddressChanges(r.Context(), id, from, to)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
-		"from": from, "to": to, "points": series.Points, "lastError": lastErr, "path": path.Name,
+		"addressChanges": moves,
+		"from":           from, "to": to, "points": series.Points, "lastError": lastErr, "path": path.Name,
 		"notice": s.noticeOf(*chosen, path.Kind),
 		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
 		"probe": probe,
@@ -864,10 +950,12 @@ func (s *server) putSetting(w http.ResponseWriter, r *http.Request, _ auth.User)
 		writeError(w, r, err)
 		return
 	}
+	former := s.settingValue(key)
 	if err := s.Settings.Set(r.Context(), key, req.Value); err != nil {
 		writeError(w, r, err)
 		return
 	}
+	note(r, key, former+" → "+shown(req.Value))
 	s.reloadScheduler(r.Context())
 	item, _ := s.itemFor(key)
 	writeJSON(w, http.StatusOK, item)
@@ -875,10 +963,12 @@ func (s *server) putSetting(w http.ResponseWriter, r *http.Request, _ auth.User)
 
 func (s *server) resetSetting(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	key := r.PathValue("key")
+	former := s.settingValue(key)
 	if err := s.Settings.Reset(r.Context(), key); err != nil {
 		writeError(w, r, err)
 		return
 	}
+	note(r, key, former+" → "+s.settingValue(key))
 	s.reloadScheduler(r.Context())
 	item, _ := s.itemFor(key)
 	writeJSON(w, http.StatusOK, item)

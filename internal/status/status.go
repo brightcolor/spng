@@ -35,7 +35,13 @@ type Status struct {
 	At *time.Time `json:"at,omitempty"`
 	// Rounds is the number of rounds the numbers cover.
 	Rounds int `json:"rounds"`
+	// SilentSince is when the first round of an unbroken run without any answer started. It is set for a row that is
+	// down and got no answer in the rounds looked at.
+	SilentSince *time.Time `json:"silentSince,omitempty"`
 }
+
+// Silent reports whether the row is down and none of the rounds looked at got an answer.
+func (s Status) Silent() bool { return s.State == Down && s.MedianMs == nil }
 
 // Limits are the settings status.* as numbers.
 type Limits struct {

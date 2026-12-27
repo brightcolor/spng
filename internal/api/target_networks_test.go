@@ -16,7 +16,11 @@ func TestHostsOutsideTheNetworkListsAreNotCreated(t *testing.T) {
 
 	for address, setting := range map[string]string{"192.0.2.1": "target.allowed_networks", "10.9.0.1": "target.denied_networks"} {
 		for name, path := range map[string]string{"create": "/api/v1/targets", "clone": "/api/v1/targets/" + itoa(source) + "/clone"} {
-			resp, out := h.call("POST", path, map[string]any{"kind": "host", "name": name + " " + address, "address": address})
+			body := map[string]any{"name": name + " " + address, "address": address}
+			if name == "create" {
+				body["kind"] = "host"
+			}
+			resp, out := h.call("POST", path, body)
 			e, _ := out["error"].(map[string]any)
 			want := map[string]int{"target.allowed_networks": 403, "target.denied_networks": 422}[setting]
 			if resp.StatusCode != want || e == nil || !strings.Contains(e["message"].(string)+e["hint"].(string), setting) {
@@ -32,7 +36,11 @@ func TestHostsOutsideTheNetworkListsAreNotCreated(t *testing.T) {
 		t.Errorf("%d targets stored, want only the allowed one", len(targets))
 	}
 	for name, path := range map[string]string{"create": "/api/v1/targets", "clone": "/api/v1/targets/" + itoa(source) + "/clone"} {
-		if resp, out := h.call("POST", path, map[string]any{"kind": "host", "name": name + " allowed", "address": "10.2.2.2"}); resp.StatusCode != 201 {
+		body := map[string]any{"name": name + " allowed", "address": "10.2.2.2"}
+		if name == "create" {
+			body["kind"] = "host"
+		}
+		if resp, out := h.call("POST", path, body); resp.StatusCode != 201 {
 			t.Errorf("%s of an allowed address: %d %v", name, resp.StatusCode, out)
 		}
 	}

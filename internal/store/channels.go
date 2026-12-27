@@ -17,17 +17,19 @@ type Channel struct {
 	CreatedAt time.Time  `json:"createdAt"`
 	LastAt    *time.Time `json:"lastAt"`
 	LastOK    *bool      `json:"lastOk"`
-	LastError string     `json:"lastError"`
+	LastError string     `json:"lastError"` // a sentence for people
+	// LastErrorDetail is the technical text behind LastError, without the secret parts of the address.
+	LastErrorDetail string `json:"lastErrorDetail"`
 }
 
-const channelColumns = "id, name, scheme, url_sealed, enabled, send_ended, created_at, last_at, last_ok, last_error"
+const channelColumns = "id, name, scheme, url_sealed, enabled, send_ended, created_at, last_at, last_ok, last_error, last_error_detail"
 
 func scanChannel(row rowScanner) (Channel, error) {
 	var c Channel
 	var enabled, sendEnded int
 	var created int64
 	var lastAt, lastOK sql.NullInt64
-	if err := row.Scan(&c.ID, &c.Name, &c.Scheme, &c.URLSealed, &enabled, &sendEnded, &created, &lastAt, &lastOK, &c.LastError); err != nil {
+	if err := row.Scan(&c.ID, &c.Name, &c.Scheme, &c.URLSealed, &enabled, &sendEnded, &created, &lastAt, &lastOK, &c.LastError, &c.LastErrorDetail); err != nil {
 		return Channel{}, err
 	}
 	c.Enabled, c.SendEnded = enabled != 0, sendEnded != 0
@@ -120,8 +122,8 @@ func (s *Store) ListChannels(ctx context.Context) ([]Channel, error) {
 }
 
 // RecordDelivery stores the result of the latest delivery attempt. A channel that was deleted meanwhile is ignored.
-func (s *Store) RecordDelivery(ctx context.Context, id int64, at time.Time, ok bool, problem string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE notification_channels SET last_at = ?, last_ok = ?, last_error = ? WHERE id = ?",
-		at.UTC().UnixMilli(), boolInt(ok), problem, id)
+func (s *Store) RecordDelivery(ctx context.Context, id int64, at time.Time, ok bool, problem, detail string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE notification_channels SET last_at = ?, last_ok = ?, last_error = ?, last_error_detail = ? WHERE id = ?",
+		at.UTC().UnixMilli(), boolInt(ok), problem, detail, id)
 	return err
 }

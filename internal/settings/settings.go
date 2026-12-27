@@ -17,6 +17,9 @@ type Item struct {
 	Key        string   `json:"key"`
 	Value      string   `json:"value"`
 	Default    string   `json:"default"`
+	Title      string   `json:"title"`             // readable name
+	Group      string   `json:"group"`             // part of the settings page, one of config.Groups
+	Section    string   `json:"section,omitempty"` // kind of check a setting of the group checks belongs to
 	Help       string   `json:"help"`
 	Type       string   `json:"type"` // "text", "number" or "list"
 	Unit       string   `json:"unit,omitempty"`
@@ -138,6 +141,9 @@ func (m *Manager) Set(ctx context.Context, key, value string) error {
 	if err := config.Validate(key, value); err != nil {
 		return err
 	}
+	if err := config.ValidatePair(key, value, m.Current()); err != nil {
+		return err
+	}
 	if _, err := m.st.DB().ExecContext(ctx,
 		"INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value); err != nil {
 		return err
@@ -153,6 +159,21 @@ func (m *Manager) Set(ctx context.Context, key, value string) error {
 func (m *Manager) Reset(ctx context.Context, key string) error {
 	if _, ok := config.Lookup(key); !ok {
 		return config.Validate(key, "")
+	}
+	rest := map[string]string{}
+	m.mu.Lock()
+	for k, v := range m.saved {
+		if k != key {
+			rest[k] = v
+		}
+	}
+	m.mu.Unlock()
+	next, err := config.Load(m.file, m.getenv, rest)
+	if err != nil {
+		return err
+	}
+	if err := config.ValidatePair(key, next.String(key), next); err != nil {
+		return err
 	}
 	if _, err := m.st.DB().ExecContext(ctx, "DELETE FROM settings WHERE key = ?", key); err != nil {
 		return err
@@ -174,6 +195,7 @@ func (m *Manager) Items() []Item {
 		_, saved := m.saved[s.Key]
 		it := Item{
 			Key: s.Key, Value: m.vals.String(s.Key), Default: s.Default, Help: s.Help,
+			Title: config.TitleOf(s.Key), Group: config.GroupOf(s.Key), Section: config.SectionOf(s.Key),
 			Unit: s.Unit, Min: s.Min, Max: s.Max, Options: s.Options, AllowEmpty: s.AllowEmpty, Restart: s.Restart, Fixed: s.Startup, Saved: saved,
 		}
 		switch s.Kind {

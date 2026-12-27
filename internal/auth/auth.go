@@ -68,6 +68,7 @@ type Service struct {
 	gate     hashGate
 	failures addressFailures
 	sealer   *secret.Cipher // seals the keys of authenticator apps; nil turns two-step sign-in off
+	onLock   func(context.Context, User, time.Time)
 }
 
 // New creates the service. now is the clock; pass time.Now outside tests.
@@ -80,6 +81,21 @@ func (s *Service) SetSealer(c *secret.Cipher) {
 	s.mu.Lock()
 	s.sealer = c
 	s.mu.Unlock()
+}
+
+// SetLockObserver sets the function that is told when an account is locked after too many failed sign-ins, and until
+// when. It runs inside the request that caused it.
+func (s *Service) SetLockObserver(f func(ctx context.Context, u User, until time.Time)) {
+	s.mu.Lock()
+	s.onLock = f
+	s.mu.Unlock()
+}
+
+// KnownName returns the name of an account as it is saved when typed names one, and "" otherwise.
+func (s *Service) KnownName(ctx context.Context, typed string) string {
+	var name string
+	_ = s.st.DB().QueryRowContext(ctx, "SELECT name FROM users WHERE name = ?", strings.TrimSpace(typed)).Scan(&name)
+	return name
 }
 
 // SetValues replaces the settings (for example after an administrator changed one).
@@ -357,9 +373,16 @@ func (s *Service) countFailure(ctx context.Context, userID int64, now time.Time)
 		return err
 	}
 	if failed >= s.values().Int("auth.max_failed_logins") {
-		until := now.Add(s.values().Duration("auth.lockout_minutes")).UnixMilli()
-		if _, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?", until, userID); err != nil {
+		until := now.Add(s.values().Duration("auth.lockout_minutes"))
+		u := User{ID: userID}
+		if err := db.QueryRowContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ? RETURNING name, role", until.UnixMilli(), userID).Scan(&u.Name, &u.Role); err != nil {
 			return err
+		}
+		s.mu.Lock()
+		told := s.onLock
+		s.mu.Unlock()
+		if told != nil {
+			told(ctx, u, until)
 		}
 	}
 	return nil

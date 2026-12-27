@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/nametext"
 )
 
 // Target kinds.
@@ -68,6 +69,9 @@ func cleanName(name string) (string, error) {
 	}
 	if len([]rune(name)) > maxNameLength {
 		return "", apperr.New("invalid_name", fmt.Sprintf("The name is longer than %d characters.", maxNameLength), "Use a shorter name.")
+	}
+	if nametext.Hidden(name) {
+		return "", apperr.New("invalid_name", "The name contains a line break or another character that cannot be seen.", "Type the name again instead of pasting it, with letters, digits, spaces and common punctuation.")
 	}
 	return name, nil
 }

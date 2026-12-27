@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -190,6 +192,41 @@ func (s *Store) LatestRounds(ctx context.Context, checkID int64, n int) ([]Round
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// LastAnswer returns the start of the newest round after since that got an answer, and false when there is none.
+func (s *Store) LastAnswer(ctx context.Context, checkID int64, since time.Time) (time.Time, bool, error) {
+	var ms sql.NullInt64
+	err := s.db.QueryRowContext(ctx, "SELECT at FROM rounds WHERE check_id = ? AND at > ? AND length(rtts) > 0 ORDER BY at DESC LIMIT 1",
+		checkID, since.UTC().UnixMilli()).Scan(&ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	return time.UnixMilli(ms.Int64).UTC(), err == nil, err
+}
+
+// SilentSince returns the start of the first round after lastAnswer, or of the oldest round that is kept when
+// lastAnswer is zero. Condensed measurements answer when the single rounds of that time are gone.
+func (s *Store) SilentSince(ctx context.Context, checkID int64, lastAnswer time.Time) (time.Time, bool, error) {
+	after := int64(-1)
+	if !lastAnswer.IsZero() {
+		after = lastAnswer.UTC().UnixMilli()
+	} else {
+		var end sql.NullInt64
+		if err := s.db.QueryRowContext(ctx, "SELECT MAX(at + bucket_seconds * 1000) - 1 FROM rollups WHERE check_id = ? AND loss < 1", checkID).Scan(&end); err != nil {
+			return time.Time{}, false, err
+		}
+		if end.Valid {
+			after = end.Int64
+		}
+	}
+	var first sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT MIN(at) FROM (
+		SELECT MIN(at) AS at FROM rounds WHERE check_id = ?1 AND at > ?2
+		UNION ALL SELECT MIN(at) FROM rollups WHERE check_id = ?1 AND at > ?2)`, checkID, after).Scan(&first); err != nil {
+		return time.Time{}, false, err
+	}
+	return time.UnixMilli(first.Int64).UTC(), first.Valid, nil
 }
 
 // Rounds returns the rounds of a check with from <= At < to, oldest first.

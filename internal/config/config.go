@@ -32,7 +32,7 @@ func EnvName(key string) string {
 	return EnvPrefix + strings.ToUpper(strings.NewReplacer(".", "_").Replace(key))
 }
 
-// legacyKeys holds the settings under their former names: the agent was renamed satellite in version @@VERSION@@, and
+// legacyKeys holds the settings under their former names: the agent was renamed satellite in version 0.35.0, and
 // the settings paths.test_address and alerts.path_settle_seconds were renamed. A configuration file, an environment variable or a saved
 // value under the old name keeps working.
 var legacyKeys = map[string]string{
@@ -71,7 +71,10 @@ func Lookup(key string) (Setting, bool) {
 }
 
 // Validate checks one value against the rules of its setting. The returned error is an *apperr.Error.
-func Validate(key, value string) error {
+func Validate(key, value string) error { return validateAs(named(key), key, value) }
+
+// validateAs is Validate with the words a message calls the setting by, for example "The number of pings".
+func validateAs(name, key, value string) error {
 	s, ok := byKey[key]
 	if !ok {
 		return apperr.New("unknown_setting",
@@ -84,19 +87,19 @@ func Validate(key, value string) error {
 			return nil
 		}
 		return apperr.New("invalid_setting",
-			fmt.Sprintf("%s must not be empty.", key),
+			fmt.Sprintf("%s must not be empty.", name),
 			fmt.Sprintf("Enter a value. The default is %s.", s.Default))
 	}
 	if s.Kind == KindInt {
 		n, err := strconv.Atoi(value)
 		if err != nil {
 			return apperr.New("invalid_setting",
-				fmt.Sprintf("%s must be a whole number, got %q.", key, value),
+				fmt.Sprintf("%s must be a whole number, got %q.", name, value),
 				fmt.Sprintf("Enter digits only. The default is %s.", s.Default))
 		}
 		if (s.Min != nil && float64(n) < *s.Min) || (s.Max != nil && float64(n) > *s.Max) {
 			return apperr.New("invalid_setting",
-				fmt.Sprintf("%s must be between %v and %v, got %d.", key, *s.Min, *s.Max, n),
+				fmt.Sprintf("%s must be between %s and %s, got %d.", name, plain(*s.Min), plain(*s.Max), n),
 				fmt.Sprintf("Choose a value in that range. The default is %s.", s.Default))
 		}
 	}
@@ -109,12 +112,44 @@ func Validate(key, value string) error {
 		}
 		if !found {
 			return apperr.New("invalid_setting",
-				fmt.Sprintf("%s must be one of: %s. Got %q.", key, strings.Join(s.Options, ", "), value), "")
+				fmt.Sprintf("%s must be one of: %s. Got %q.", name, strings.Join(s.Options, ", "), value), "")
 		}
 	}
 	if s.rule != nil {
 		if re := s.rule(value); re != nil {
-			return apperr.New("invalid_setting", fmt.Sprintf("%s: %s", key, re.message), re.hint)
+			return apperr.New("invalid_setting", fmt.Sprintf("%s: %s", name, re.message), re.hint)
+		}
+	}
+	return nil
+}
+
+// plain writes a bound as a person writes it: without an exponent and without trailing zeros.
+func plain(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+
+// ordered lists pairs of settings where the first may not be above the second.
+var ordered = [][2]string{
+	{"status.degraded_loss_percent", "status.down_loss_percent"},
+}
+
+// ValidatePair checks a new value against the settings it depends on, with vals as the values that apply now. It is
+// asked when one of them is saved. Load does not ask it: a pair from a file or an older version keeps the server
+// running. The value itself has passed Validate.
+func ValidatePair(key, value string, vals Values) error {
+	n, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil {
+		return nil
+	}
+	for _, pair := range ordered {
+		low, high := pair[0], pair[1]
+		switch {
+		case key == low && n > vals.Int(high):
+			return apperr.New("invalid_setting",
+				fmt.Sprintf("%s cannot be %d, because %s is %d and may not lie below it.", named(low), n, named(high), vals.Int(high)),
+				fmt.Sprintf("Choose %d or less, or raise %s first.", vals.Int(high), high))
+		case key == high && n < vals.Int(low):
+			return apperr.New("invalid_setting",
+				fmt.Sprintf("%s cannot be %d, because %s is %d and may not lie above it.", named(high), n, named(low), vals.Int(low)),
+				fmt.Sprintf("Choose %d or more, or lower %s first.", vals.Int(low), low))
 		}
 	}
 	return nil

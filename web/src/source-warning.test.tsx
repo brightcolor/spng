@@ -38,11 +38,11 @@ describe('a saved source address of another machine', () => {
   })
 
   it('is named on its setting', async () => {
-    prepare('/settings')
+    prepare('/settings?section=checks')
     serve({
       checks: [ping],
       respond: (c) => c.method === 'GET' && /\/api\/v1\/settings$/.test(c.url)
-        ? json({ settings: [{ key: 'probe.icmp.source_address', value: '192.0.2.10', default: '', saved: true, type: 'text', help: 'Where pings leave from.', warning }], problems: [] })
+        ? json({ settings: [{ key: 'probe.icmp.source_address', title: 'Source address', group: 'checks', value: '192.0.2.10', default: '', saved: true, type: 'text', help: 'Where pings leave from.', warning }], problems: [] })
         : undefined,
     })
     render(<App />)

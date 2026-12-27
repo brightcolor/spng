@@ -170,12 +170,63 @@ function ConfirmDialog({ action, account, onClose, onChanged }: { action: 'disab
   )
 }
 
-/** The own account: two-step sign-in with an authenticator app (TOTP). */
+/** Changes the own password. With two-step sign-in it asks for a code as well. */
+function PasswordDialog({ twoStep, onClose }: { twoStep: boolean; onClose: () => void }) {
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [code, setCode] = useState('')
+  const [recovery, setRecovery] = useState(false)
+  const [min, setMin] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  useEffect(() => { api.status().then((s) => setMin(s.passwordMinLength ?? 0)).catch(() => undefined) }, [])
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.changePassword(current, next, twoStep ? code : undefined)
+      toast(t('The password is changed.'), { kind: 'ok', detail: t('Every other session of this account was signed out.') })
+      onClose()
+    } catch (err) {
+      setError(err)
+      setCode('')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title={t('Change password')} description={t('Every other session of this account is signed out afterwards.')} onClose={onClose} onSubmit={() => void submit()}
+      footer={<><Button onClick={onClose}>{t('Cancel')}</Button><Button type="submit" variant="default" disabled={busy}>{busy ? t('Checking…') : t('Change password')}</Button></>}>
+      <div class="space-y-4">
+        <div class={label}><label for="password-current">{t('Current password')}</label><Password id="password-current" value={current} onInput={setCurrent} autocomplete="current-password" autofocus /></div>
+        <div class={label}>
+          <label for="password-new">{t('New password')}</label>
+          <Password id="password-new" value={next} onInput={setNext} autocomplete="new-password" />
+          {min > 0 && <span class="text-xs font-normal text-muted-foreground">{t('At least {n} characters.', { n: min })}</span>}
+        </div>
+        {twoStep && (
+          <>
+            <div class={label}>
+              <label for="password-code">{recovery ? t('Recovery code') : t('Code from the app')}</label>
+              <CodeInput id="password-code" value={code} onInput={setCode} recovery={recovery} />
+            </div>
+            <button type="button" class="text-[13px] text-brand underline-offset-4 hover:underline" onClick={() => { setRecovery(!recovery); setCode('') }}>
+              {recovery ? t('Use the app instead') : t('Use a recovery code')}
+            </button>
+          </>
+        )}
+        <Alert error={error} />
+      </div>
+    </Dialog>
+  )
+}
+
+/** The own account: the password and two-step sign-in with an authenticator app (TOTP). */
 export function Account() {
   const { user } = useApp()
   const [state, setState] = useState<TwoFactor | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [open, setOpen] = useState<'setup' | 'disable' | 'codes' | null>(null)
+  const [open, setOpen] = useState<'setup' | 'disable' | 'codes' | 'password' | null>(null)
   const load = async () => {
     try {
       setState((await api.totp()).totp)
@@ -191,6 +242,14 @@ export function Account() {
       <PageHeader title={t('Account')} description={t('Sign-in of {name}.', { name: user.name })} />
       <div class="max-w-2xl space-y-4">
         <Alert error={error} />
+        <section aria-labelledby="password-title">
+          <SectionTitle id="password-title">{t('Your password')}</SectionTitle>
+          <Card class="flex flex-wrap items-center gap-3 p-5">
+            <Icon name="lock" class="size-5 text-muted-foreground" />
+            <p class="min-w-0 flex-1 basis-56">{t('Change it when somebody else may know it. The other devices then have to sign in again.')}</p>
+            <Button disabled={!state} onClick={() => setOpen('password')}>{t('Change password')}</Button>
+          </Card>
+        </section>
         <section aria-labelledby="totp-title">
           <SectionTitle id="totp-title">{t('Two-step sign-in')}</SectionTitle>
           <Card class="space-y-4 p-5">
@@ -228,6 +287,7 @@ export function Account() {
           </Card>
         </section>
       </div>
+      {open === 'password' && <PasswordDialog twoStep={Boolean(state?.enabled)} onClose={() => setOpen(null)} />}
       {open === 'setup' && <SetupDialog account={user.name} onClose={() => setOpen(null)} onChanged={() => void load()} />}
       {(open === 'disable' || open === 'codes') && <ConfirmDialog action={open} account={user.name} onClose={() => setOpen(null)} onChanged={() => void load()} />}
     </Page>

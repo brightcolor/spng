@@ -260,7 +260,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.login.reject_min_interval_seconds` | 300 | The shortest time between two rounds of such a check, and so its shortest step; 0 switches the limit off. |
 | `probe.mail.pause_after_refusal_minutes` | 30 | Minutes a sign-in check with the credentials of the check stops signing in after the server refused a sign-in; 5 to 1440. |
 | `target.allowed_networks` | empty | Networks that may be monitored; empty allows every network that is not denied. |
-| `target.denied_networks` | loopback, `0.0.0.0/8`, link-local | Networks that are never monitored; they win over the allowed ones. |
+| `target.denied_networks` | loopback, `0.0.0.0/8`, link-local, multicast, broadcast | Networks that are never monitored; they win over the allowed ones. |
 | `target.max_packets_per_second` | 100 | Ping packets of all checks together to one address per second; 0 switches the limit off. |
 | `target.max_connections_per_second` | 20 | Connections, requests, queries and sign-ins of all checks together to one address per second; 0 switches it off. |
 | `target.dns_cache_seconds` | 300 | How long the address of a named host is remembered for these two limits. The checks themselves still ask the name server, so the lookup time they measure stays true. 0 asks before every round. |
@@ -585,6 +585,13 @@ the new address in the copy. Every other value stays as it is.
 change what differs and save. Saved header values stay masked; the server takes them from the source when it saves
 the copy, and the test button uses them too.
 
+## A host moves to another address
+
+**Change address** in the menu **…** on the page of a host gives it another address. The checks and all measurements stay
+with the host. The graph marks the moment with a dashed line, and a note below it names the old and the new address. The new address is checked like that of a new host:
+against the allowed and denied networks and the limits on checks. A DNS check without a name of its own asks for the
+name of the host, so such a host needs a host name as its address. This exists since version @@VERSION@@.
+
 ## Protection of targets
 
 Smokeping-ng sends traffic to the addresses you give it. These limits keep it a measuring tool, also when someone
@@ -597,8 +604,9 @@ exist since version 0.24.0.
 address of the host before the first packet, every other kind to every connection it makes, to every redirect and to
 every new name lookup, always on the address that is actually used. A denied network wins over an allowed one. The
 default of `target.denied_networks` keeps checks away from this machine (`127.0.0.0/8`, `::1/128`, `0.0.0.0/8`,
-`::/128`) and from link-local addresses (`169.254.0.0/16`, `fe80::/10`), where cloud servers answer with their
-metadata. Private networks such as `10.0.0.0/8` stay allowed; add them to `target.denied_networks` when Smokeping-ng
+`::/128`), from link-local addresses (`169.254.0.0/16`, `fe80::/10`), where cloud servers answer with their
+metadata, and from multicast and broadcast addresses (`224.0.0.0/4`, `ff00::/8`, `255.255.255.255/32`), where one ping
+makes many devices answer. Private networks such as `10.0.0.0/8` stay allowed; add them to `target.denied_networks` when Smokeping-ng
 runs next to services it must not reach. A check outside the networks leaves a gap with a note that names the address
 and the setting. Adding a host, the import and the test button follow the same rules.
 
@@ -639,6 +647,7 @@ The expiry date of a certificate is shown in the row of the check and does not r
 | --- | --- |
 | `POST /api/v1/targets/{id}/checks` | Add a check: `{"kind": "tcp", "stepSeconds": 0, "settings": {"port": 22}}`. Add `copyFrom` with the number of a check of the same kind to keep its saved header values in a copy. |
 | `POST /api/v1/targets/{id}/clone` | Clone a host: `{"address": "192.0.2.9", "name": "", "parentId": 4}`; `name` and `parentId` are optional. The answer holds `target`, `checks` and `rules`. |
+| `PATCH /api/v1/targets/{id}` | Change `name`, `address` (hosts only), `parentId`, `index` or `selection`. |
 | `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
 | `DELETE /api/v1/checks/{id}` | Move a check to the [trash](trash.md). |
 | `GET /api/v1/checks/{id}/stages?from=&to=&max_points=` | Where the time of a check went over a range: `stages` (the ones that occur, in order), `median` (milliseconds per stage), `rounds`, `points` (mean per stage and moment), `bucketSeconds` and `keepDays`. |

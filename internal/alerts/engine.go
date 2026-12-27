@@ -283,6 +283,9 @@ func (e *Engine) Observe(r store.Round) {
 			continue
 		}
 		value, defined := valueOf(p.rule.Metric, r)
+		if !defined && !p.active && e.silenceIgnored(refs) {
+			continue // the count stays as it is: the round says nothing about the latency
+		}
 		switch {
 		case !p.active:
 			if !defined || value > p.rule.RaiseAbove {
@@ -343,6 +346,23 @@ func (e *Engine) Observe(r store.Round) {
 		}
 		e.announce(ev)
 	}
+}
+
+// silenceIgnored reports whether a latency rule passes over a round without any answer, as the setting
+// alerts.median_without_answers says. refs are the rules of the check. The caller holds e.mu.
+func (e *Engine) silenceIgnored(refs []*ruleRef) bool {
+	switch e.vals.String("alerts.median_without_answers") {
+	case "quiet":
+		return true
+	case "raise":
+		return false
+	}
+	for _, ref := range refs {
+		if ref.rule.Metric == store.MetricLoss && ref.rule.RaiseAbove < 100 {
+			return true
+		}
+	}
+	return false
 }
 
 // undo takes back a change of state that could not be saved, so that the next round that confirms it makes it again.

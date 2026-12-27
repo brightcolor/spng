@@ -385,6 +385,50 @@ func apperrCode(err error) string {
 	return ""
 }
 
+// refuseDuplicate refuses a check that measures exactly what another check of the same host or folder measures: the
+// kind and all own settings are equal. The step does not count. Such a pair doubles the traffic, and its alarms cannot
+// be told apart. Two pings over IPv4 and IPv6 differ and are fine. except is the check that is being changed.
+func (s *server) refuseDuplicate(ctx context.Context, target store.Target, kind string, own map[string]any, except int64) error {
+	checks, err := s.Store.ListChecksForTarget(ctx, target.ID)
+	if err != nil {
+		return err
+	}
+	want := s.fingerprint(own)
+	for _, c := range checks {
+		if c.ID == except || c.ParentID != 0 || c.SourceID != 0 || c.Kind != kind || s.fingerprint(c.Settings) != want {
+			continue
+		}
+		return duplicateCheck(target, config.CheckLabel(kind, own, target.Address))
+	}
+	return nil
+}
+
+func duplicateCheck(target store.Target, label string) error {
+	return apperr.New("duplicate_check", fmt.Sprintf("%q already has the check %q with the same settings.", target.Name, label),
+		"Change the check that exists, or give the new one other settings, for example another port.")
+}
+
+// fingerprint is a text that is equal for equal settings. Sealed values are opened for it, because sealing the same
+// text twice gives two different results. It stays in memory.
+func (s *server) fingerprint(own map[string]any) string {
+	plain := make(map[string]any, len(own))
+	for k, v := range own {
+		if k == config.CheckHeadersSealed || k == config.CheckPasswordSealed {
+			if text, ok := v.(string); ok && s.Sealer != nil {
+				if open, err := s.Sealer.Open(text); err == nil {
+					v = open
+				}
+			}
+		}
+		plain[k] = v
+	}
+	b, err := json.Marshal(plain)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
 // addCheck adds a check to an existing host.
 func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	id, err := parseID(r)
@@ -438,6 +482,10 @@ func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
+	if err := s.refuseDuplicate(r.Context(), host, req.Kind, own, 0); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	if err := s.roomForChecks(r.Context(), host.Address, 1); err != nil {
 		writeError(w, r, err)
 		return
@@ -448,6 +496,7 @@ func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
+	note(r, host.Name+" / "+config.CheckLabel(c.Kind, c.Settings, host.Address), "")
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"check": s.view(r.Context(), c, host.Address)})
 }
