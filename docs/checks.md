@@ -590,7 +590,7 @@ the copy, and the test button uses them too.
 **Change address** in the menu **…** on the page of a host gives it another address. The checks and all measurements stay
 with the host. The graph marks the moment with a dashed line, and a note below it names the old and the new address. The new address is checked like that of a new host:
 against the allowed and denied networks and the limits on checks. A DNS check without a name of its own asks for the
-name of the host, so such a host needs a host name as its address. This exists since version @@VERSION@@.
+name of the host, so such a host needs a host name as its address. This exists since version 0.51.0.
 
 ## Protection of targets
 

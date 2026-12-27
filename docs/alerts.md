@@ -34,7 +34,7 @@ A round in which nothing answered has no median. What a rule for the **median** 
 `alerts.median_without_answers`. The default `covered` lets the rule wait when a rule for packet loss watches the same check
 and reports the outage, so one outage is one alarm; without such a rule the round counts as above the limit. `raise`
 always counts it as above the limit, `quiet` never. Such a round never counts as below the limit. (Before version
-@@VERSION@@ it always counted as above.) Rounds that
+0.51.0 it always counted as above.) Rounds that
 were not measured at all (the machine slept, the server was stopped) are gaps and do not count either way.
 
 ## What happens to alarms

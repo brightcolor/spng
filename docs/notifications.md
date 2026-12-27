@@ -66,7 +66,7 @@ moment of sending, and to every redirect.
 Messages into a private network such as `192.168.0.0/16` stay allowed. When a messaging service runs on the same
 machine, use the address of the machine in its network, or take the loopback networks out of `notify.denied_networks`.
 
-!!! note "Update to version @@VERSION@@"
+!!! note "Update to version 0.51.0"
     Channels that point to `localhost` or `127.0.0.1` worked before this version. They are refused now with a message
     that names the setting.
 
