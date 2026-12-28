@@ -9,6 +9,10 @@ const PATHS = {
   overview: <><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></>,
   compare: <path d="M2.5 12.5 6 8l2.5 2.5 5-6M2.5 6.5 5 4.5l3 1.5 5.5-2.5" />,
   paths: <><circle cx="3.5" cy="4" r="1.5" /><circle cx="3.5" cy="12" r="1.5" /><circle cx="12.5" cy="8" r="1.5" /><path d="M5 4.5c3 0 3.5 3 6 3.3M5 11.5c3 0 3.5-3 6-3.3" /></>,
+  // A sender with its waves; a stroke through it when it is silent, a single wave while it has not called in yet.
+  satellite: <><circle cx="8" cy="8" r="1.1" /><path d="M5.3 10.7a3.8 3.8 0 0 1 0-5.4M10.7 5.3a3.8 3.8 0 0 1 0 5.4M3.3 12.7a6.6 6.6 0 0 1 0-9.4M12.7 3.3a6.6 6.6 0 0 1 0 9.4" /></>,
+  'satellite-off': <><circle cx="8" cy="8" r="1.1" /><path d="M5.3 10.7a3.8 3.8 0 0 1-.9-4M10.7 5.3a3.8 3.8 0 0 1 .9 4M3.3 12.7a6.6 6.6 0 0 1-1.4-7.2M12.7 3.3a6.6 6.6 0 0 1 1.4 7.2M2.5 2.5l11 11" /></>,
+  'satellite-waiting': <><circle cx="8" cy="8" r="1.1" /><path d="M5.3 10.7a3.8 3.8 0 0 1 0-5.4M10.7 5.3a3.8 3.8 0 0 1 0 5.4" /><path d="M3.3 12.7a6.6 6.6 0 0 1 0-9.4M12.7 3.3a6.6 6.6 0 0 1 0 9.4" stroke-dasharray="1.5 2.5" /></>,
   alarms: <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1 1H3zM6.5 14h3" />,
   settings: <><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></>,
   folder: <path d="M2.5 4.5v8h11v-6.5H8L6.5 4.5z" />,

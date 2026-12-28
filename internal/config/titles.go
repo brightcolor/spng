@@ -184,6 +184,7 @@ var titles = map[string]string{
 	"satellite.credentials_need_tls":   "Checks with credentials only over TLS",
 	"satellite.max_clock_skew_seconds": "Largest difference of the clocks",
 	"satellite.max_problem_characters": "Longest problem text of a satellite",
+	"satellite.local_config":           "Satellite configuration on this machine",
 	"satellite.download_url":           "Address of the satellite program",
 	"satellite.image":                  "Container image of the satellite",
 	"ui.default_language":              "Language of the interface",

@@ -15,6 +15,7 @@ import (
 	"github.com/brightcolor/spng/internal/agent"
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/svc"
 )
 
 // checkResult is one line of spng agent check.
@@ -62,15 +63,32 @@ func agentCheck(ctx context.Context, args []string, out io.Writer) int {
 	if err == nil {
 		cfg, err = agent.Parse(text, os.Getenv, withAllow(*flags, *allow))
 	}
+	// Without --config and without a server from flags or environment, the check reads what the installed service
+	// reads, so that a plain `spng satellite check` tests the satellite that runs on this machine.
+	from := ""
+	if installed := installedAgentConfig(); err != nil && *configFile == "" && flags.Server == "" && installed != "" {
+		from = installed
+		if text, err = readAgentConfig(installed); err == nil {
+			cfg, err = agent.Parse(text, os.Getenv, withAllow(*flags, *allow))
+		}
+	}
 	if err != nil {
 		rep.Checks = append(rep.Checks, failed("config", err))
 		why := "Not checked, because the configuration is not complete."
 		rep.Checks = append(rep.Checks, skipped("server", why), skipped("token", why), skipped("clock", why))
 	} else {
-		rep.Checks = append(rep.Checks, passed("config", "The configuration is complete."+plainHTTPNote(cfg.Server)))
+		msg := "The configuration is complete."
+		if from != "" {
+			msg = fmt.Sprintf("The configuration of the installed service (%s) is complete.", from)
+		}
+		rep.Checks = append(rep.Checks, passed("config", msg+plainHTTPNote(cfg.Server)))
 		rep.Checks = append(rep.Checks, serverChecks(ctx, cfg)...)
 	}
-	rep.Checks = append(rep.Checks, pingResult(ctx))
+	ping := pingResult(ctx)
+	if from != "" && !ping.OK && ping.Hint != "" {
+		ping.Hint += " The installed service can have this right although this account lacks it: run the check with administrator rights to test like the service."
+	}
+	rep.Checks = append(rep.Checks, ping)
 	rep.OK = true
 	for _, c := range rep.Checks {
 		if !c.OK {
@@ -99,6 +117,16 @@ func agentCheck(ctx context.Context, args []string, out io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// installedAgentConfig is the configuration file of the satellite service on this machine, or "" when there is
+// none; tests replace it.
+var installedAgentConfig = func() string {
+	path := svc.DefaultAgentOptions(goos, "", "").ConfigPath
+	if _, err := os.Stat(path); err != nil {
+		return ""
+	}
+	return path
 }
 
 // plainHTTPNote is the sentence that tells a satellite with an http address what it costs: the server keeps checks

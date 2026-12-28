@@ -26,11 +26,16 @@ type pathView struct {
 
 // pathState is one path of a check as the interface shows it: its row, whether it measures and why not.
 type pathState struct {
-	PathID  int64  `json:"pathId"`
-	Name    string `json:"name"`
-	CheckID int64  `json:"checkId"`
-	Enabled bool   `json:"enabled"`
-	Note    string `json:"note,omitempty"`
+	PathID int64  `json:"pathId"`
+	Name   string `json:"name"`
+	// Kind is the kind of the place: server or agent (a satellite).
+	Kind string `json:"kind"`
+	// Satellite says how a satellite is doing: connected, offline, waiting (it never called in) or no_token.
+	// Empty for the server and its uplinks.
+	Satellite string `json:"satellite,omitempty"`
+	CheckID   int64  `json:"checkId"`
+	Enabled   bool   `json:"enabled"`
+	Note      string `json:"note,omitempty"`
 	// Notice says what is wrong around the latest round although it ran, for example that the name server is silent.
 	Notice string `json:"notice,omitempty"`
 	// Status says how the row is doing right now. Only the list of targets fills it.
@@ -110,6 +115,30 @@ func (s *server) loadPathContext(ctx context.Context, checks []store.Check) (pat
 	return pc, nil
 }
 
+// The states of a satellite as the interface marks them.
+const (
+	satelliteConnected = "connected"
+	satelliteOffline   = "offline"
+	satelliteWaiting   = "waiting"
+	satelliteNoToken   = "no_token"
+)
+
+// satelliteState says how the satellite of a place is doing, or "" for the server and its uplinks. Offline is what
+// the watch over the satellites decided after satellite.offline_after_seconds of silence.
+func satelliteState(p store.Path) string {
+	switch {
+	case p.Kind != store.PathAgent:
+		return ""
+	case !p.HasToken:
+		return satelliteNoToken
+	case p.LastSeen.IsZero():
+		return satelliteWaiting
+	case p.Offline:
+		return satelliteOffline
+	}
+	return satelliteConnected
+}
+
 // statesOf lists the paths a check measures over: the path Server first when chosen, then the switched-on path
 // rows by the name of their path.
 func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
@@ -118,7 +147,7 @@ func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
 		return out // a check on a folder measures nothing itself
 	} else if store.ServerSelected(sel, pc.groups) {
 		note, _ := s.Scheduler.LastError(c.ID)
-		out = append(out, pathState{PathID: store.ServerPathID, Name: pc.paths[store.ServerPathID].Name, CheckID: c.ID, Enabled: c.Enabled, Note: note, Notice: s.Scheduler.Hints(c.ID).Notice})
+		out = append(out, pathState{PathID: store.ServerPathID, Name: pc.paths[store.ServerPathID].Name, Kind: store.PathServer, CheckID: c.ID, Enabled: c.Enabled, Note: note, Notice: s.Scheduler.Hints(c.ID).Notice})
 	}
 	var rows []pathState
 	for _, row := range pc.rows[c.ID] {
@@ -133,7 +162,8 @@ func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
 			}
 		}
 		notice := s.noticeOf(row, pc.paths[row.PathID].Kind)
-		rows = append(rows, pathState{PathID: row.PathID, Name: pc.paths[row.PathID].Name, CheckID: row.ID, Enabled: c.Enabled, Note: note, Notice: notice})
+		p := pc.paths[row.PathID]
+		rows = append(rows, pathState{PathID: row.PathID, Name: p.Name, Kind: p.Kind, Satellite: satelliteState(p), CheckID: row.ID, Enabled: c.Enabled, Note: note, Notice: notice})
 	}
 	sort.Slice(rows, func(i, j int) bool { return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name) })
 	return append(out, rows...)
@@ -173,7 +203,11 @@ func (s *server) listPaths(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	if groups == nil {
 		groups = []store.PathGroup{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"paths": views, "groups": groups})
+	out := map[string]any{"paths": views, "groups": groups}
+	if to := s.reportsTo(); to != nil {
+		out["reportsTo"] = to
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // sourceAddress checks the source address of a path: empty or an IP address of this machine.
