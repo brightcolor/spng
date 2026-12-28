@@ -273,3 +273,64 @@ func TestAgentCheckSaysWhatAPlainHTTPAddressCosts(t *testing.T) {
 		t.Errorf("note for https = %q, want none", got)
 	}
 }
+
+func withInstalledAgentConfig(t *testing.T, path string) {
+	t.Helper()
+	old := installedAgentConfig
+	installedAgentConfig = func() string { return path }
+	t.Cleanup(func() { installedAgentConfig = old })
+}
+
+func TestAgentCheckReadsTheConfigurationOfTheInstalledService(t *testing.T) {
+	withPingCheck(t, nil)
+	srv := fakeAgentServer(t)
+	path := filepath.Join(t.TempDir(), "satellite.conf")
+	if err := os.WriteFile(path, []byte("server = "+srv.URL+"\ntoken = spng_good\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withInstalledAgentConfig(t, path)
+	code, rep, _ := agentCheckJSON(t)
+	if code != 0 || !rep.OK || states(rep) != "config=ok server=ok token=ok clock=ok ping=ok" {
+		t.Fatalf("exit %d, %s", code, states(rep))
+	}
+	if !strings.Contains(rep.Checks[0].Message, path) {
+		t.Errorf("config check = %q, want the file it read", rep.Checks[0].Message)
+	}
+}
+
+func TestAgentCheckKeepsFlagsOverTheInstalledService(t *testing.T) {
+	withPingCheck(t, nil)
+	srv := fakeAgentServer(t)
+	path := filepath.Join(t.TempDir(), "satellite.conf")
+	if err := os.WriteFile(path, []byte("server = http://127.0.0.1:1\ntoken = spng_good\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withInstalledAgentConfig(t, path)
+	code, rep, _ := agentCheckJSON(t, "--server", srv.URL, "--token", "spng_good")
+	if code != 0 || strings.Contains(rep.Checks[0].Message, path) {
+		t.Errorf("exit %d, %s, config = %q: flags must win and the installed file stay unread", code, states(rep), rep.Checks[0].Message)
+	}
+}
+
+func TestAgentCheckWithoutAnyConfigurationNamesTheNextStep(t *testing.T) {
+	withPingCheck(t, nil)
+	withInstalledAgentConfig(t, "")
+	code, rep, _ := agentCheckJSON(t)
+	if code != 1 || states(rep) != "config=fail server=skip token=skip clock=skip ping=ok" || rep.Checks[0].Hint == "" {
+		t.Errorf("exit %d, %s, %+v", code, states(rep), rep.Checks[0])
+	}
+}
+
+func TestAgentCheckOfTheInstalledServiceSaysHowToTestPingsLikeTheService(t *testing.T) {
+	withPingCheck(t, probe.ErrNoPermission)
+	srv := fakeAgentServer(t)
+	path := filepath.Join(t.TempDir(), "satellite.conf")
+	if err := os.WriteFile(path, []byte("server = "+srv.URL+"\ntoken = spng_good\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withInstalledAgentConfig(t, path)
+	_, rep, _ := agentCheckJSON(t)
+	if c := rep.Checks[4]; c.OK || !strings.Contains(c.Hint, "administrator rights") {
+		t.Errorf("ping check = %+v, want the hint to run it like the service", c)
+	}
+}

@@ -56,7 +56,7 @@ same way.
 |---|---|
 | `spng satellite install` | Installs and starts the service, as above. |
 | `spng satellite status` | Says whether the service is installed and running. |
-| `spng satellite check` | Checks the configuration, the server, the token, the clock and pings, one line each with the next step, and changes nothing. `--json` prints the same for other programs. |
+| `spng satellite check` | Checks the configuration, the server, the token, the clock and pings, one line each with the next step, and changes nothing. Without `--config`, `--server` and the environment it reads the configuration of the installed service (since version @@VERSION@@). Run it with administrator rights to test pings with the rights of the service. `--json` prints the same for other programs. |
 | `spng satellite uninstall` | Stops and removes the service. The program file and the configuration stay; delete the configuration, it holds the token. |
 | `spng satellite run` | Runs the satellite in the foreground, for a test or a container. |
 
