@@ -116,6 +116,20 @@ func (c *Client) Push(ctx context.Context, b agenthub.Batch) (agenthub.Accepted,
 	return a, err
 }
 
+// HistoryPlan asks which older measurements the server takes for the checks of the satellite.
+func (c *Client) HistoryPlan(ctx context.Context) (agenthub.HistoryPlan, error) {
+	var p agenthub.HistoryPlan
+	err := c.do(ctx, http.MethodGet, "/api/v1/agent/history", nil, &p)
+	return p, err
+}
+
+// PushHistory delivers older measurements of one check.
+func (c *Client) PushHistory(ctx context.Context, b agenthub.HistoryBatch) (agenthub.HistoryAccepted, error) {
+	var a agenthub.HistoryAccepted
+	err := c.do(ctx, http.MethodPost, "/api/v1/agent/history", b, &a)
+	return a, err
+}
+
 // Trace delivers the result of a trace.
 func (c *Client) Trace(ctx context.Context, r agenthub.TraceResult) error {
 	return c.do(ctx, http.MethodPost, "/api/v1/agent/traces", r, nil)

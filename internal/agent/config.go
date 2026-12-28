@@ -19,16 +19,23 @@ type Config struct {
 	Allow  []string // networks in CIDR notation; empty allows what the server allows
 	Status string   // path of the status file; empty writes none
 	Buffer string   // path of the file for rounds that wait for the server; empty keeps them in memory only
+	// History is the data folder of a Smokeping-ng server on this machine. The satellite hands its measurements of
+	// the same hosts to the server once; empty hands over nothing.
+	History string
 }
 
 // The keys of the configuration file and the environment variables that override them.
 const (
-	EnvServer = "SPNG_SATELLITE_SERVER"
-	EnvToken  = "SPNG_SATELLITE_TOKEN"
-	EnvAllow  = "SPNG_SATELLITE_ALLOW"
-	EnvStatus = "SPNG_SATELLITE_STATUS"
-	EnvBuffer = "SPNG_SATELLITE_BUFFER"
+	EnvServer  = "SPNG_SATELLITE_SERVER"
+	EnvToken   = "SPNG_SATELLITE_TOKEN"
+	EnvAllow   = "SPNG_SATELLITE_ALLOW"
+	EnvStatus  = "SPNG_SATELLITE_STATUS"
+	EnvBuffer  = "SPNG_SATELLITE_BUFFER"
+	EnvHistory = "SPNG_SATELLITE_HISTORY"
 )
+
+// HistoryOff is the value of history that hands over nothing, also on a machine with a Smokeping-ng server.
+const HistoryOff = "off"
 
 // legacyEnv names the variables of the time the satellite was called agent; they keep working.
 var legacyEnv = map[string]string{
@@ -40,7 +47,7 @@ var legacyEnv = map[string]string{
 
 // EnvNames lists every environment variable a satellite reads, the former names included.
 func EnvNames() []string {
-	names := []string{EnvServer, EnvToken, EnvAllow, EnvStatus, EnvBuffer}
+	names := []string{EnvServer, EnvToken, EnvAllow, EnvStatus, EnvBuffer, EnvHistory}
 	for _, former := range legacyEnv {
 		names = append(names, former)
 	}
@@ -95,8 +102,10 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 			c.Status = value
 		case "buffer":
 			c.Buffer = value
+		case "history":
+			c.History = value
 		default:
-			return Config{}, invalid(fmt.Sprintf("The satellite configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token, allow, status and buffer.")
+			return Config{}, invalid(fmt.Sprintf("The satellite configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token, allow, status, buffer and history.")
 		}
 	}
 	if v := env(getenv, EnvServer); v != "" {
@@ -114,6 +123,12 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 	if v := env(getenv, EnvBuffer); v != "" {
 		c.Buffer = v
 	}
+	if v := env(getenv, EnvHistory); v != "" {
+		c.History = v
+	}
+	if flags.History != "" {
+		c.History = flags.History
+	}
 	if flags.Server != "" {
 		c.Server = flags.Server
 	}
@@ -122,6 +137,9 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 	}
 	if flags.Allow != nil {
 		c.Allow = flags.Allow
+	}
+	if strings.EqualFold(strings.TrimSpace(c.History), HistoryOff) {
+		c.History = ""
 	}
 	c.Server = strings.TrimRight(strings.TrimSpace(c.Server), "/")
 	c.Token = strings.TrimSpace(c.Token)
@@ -163,6 +181,9 @@ func (c Config) Content() string {
 	}
 	if c.Buffer != "" {
 		fmt.Fprintf(&b, "buffer = %s\n", c.Buffer)
+	}
+	if c.History != "" {
+		fmt.Fprintf(&b, "history = %s\n", c.History)
 	}
 	return b.String()
 }

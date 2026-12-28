@@ -435,6 +435,14 @@ func baseRegistry() []Setting {
 			Help: "How far the clock of a satellite may differ from the server. Rounds of a satellite beyond it are refused, and the page Satellites shows why.",
 		},
 		{
+			Key: "satellite.history", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Whether a satellite may hand over measurements its machine took before it joined: a machine that already ran Smokeping-ng with the same hosts fills the graphs of its place with them (spng satellite history). The server takes only measurements older than everything it has of a check. off takes none.",
+		},
+		{
+			Key: "satellite.history_max_days", Default: "3650", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(3650),
+			Help: "How far back the server takes older measurements from a satellite. Rounds also end at retention.raw_days and condensed values at the days of their level in retention.rollups.",
+		},
+		{
 			Key: "satellite.local_config", Default: "auto", Kind: KindString,
 			Help: "Configuration file of a satellite installed on the machine of this server. When it exists, the page Satellites says which server this machine also measures for. auto looks at the usual place of spng satellite install, off looks nowhere, anything else is the path of the file.",
 		},

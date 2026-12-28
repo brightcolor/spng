@@ -55,6 +55,8 @@ var statusByCode = map[string]int{
 	"agents_disabled":        http.StatusServiceUnavailable,
 	"not_an_agent":           http.StatusConflict,
 	"clock_skew":             http.StatusUnprocessableEntity,
+	"history_off":            http.StatusForbidden,
+	"history_foreign_check":  http.StatusNotFound,
 	"path_group_not_found":   http.StatusNotFound,
 	"path_in_use":            http.StatusConflict,
 	"path_builtin":           http.StatusConflict,

@@ -88,7 +88,7 @@ var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/account/totp(/setup|/enable|/disable|/recovery-codes)?$`),
 	regexp.MustCompile(`^/api/v1/paths/(\d+|test)$`),
 	regexp.MustCompile(`^/api/v1/paths/\d+/token$`),
-	regexp.MustCompile(`^/api/v1/agent/(jobs|results|traces)$`),
+	regexp.MustCompile(`^/api/v1/agent/(jobs|results|traces|history)$`),
 	regexp.MustCompile(`^/api/v1/path-groups/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/imports/(preview|rrd|rrd/match)$`),
 	regexp.MustCompile(`^/api/v1/checks/(\d+|test)$`),
@@ -182,6 +182,8 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/agent/jobs", s.agentAuthed(s.agentJobs))
 	mux.HandleFunc("POST /api/v1/agent/results", s.agentAuthed(s.agentResults))
 	mux.HandleFunc("POST /api/v1/agent/traces", s.agentAuthed(s.agentTraces))
+	mux.HandleFunc("GET /api/v1/agent/history", s.agentAuthed(s.agentHistoryPlan))
+	mux.HandleFunc("POST /api/v1/agent/history", s.agentAuthed(s.agentHistory))
 	mux.HandleFunc("GET /api/v1/path-groups", s.authed(s.listPathGroups))
 	mux.HandleFunc("POST /api/v1/path-groups", s.authed(s.createPathGroup))
 	mux.HandleFunc("PATCH /api/v1/path-groups/{id}", s.authed(s.patchPathGroup))

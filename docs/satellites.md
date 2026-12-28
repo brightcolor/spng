@@ -53,7 +53,41 @@ A machine can run both: the server with its own hosts, and a satellite that meas
 machine also measures for. It reads the address from the configuration file of the satellite, which the setting
 `satellite.local_config` names: `auto` (the default) is the usual place of `spng satellite install`, `off` looks
 nowhere, anything else is the path of the file. The token never leaves the file. The two measure independently: the
-hosts of the central server are chosen there, and the measurements this server made before stay on this server.
+hosts of the central server are chosen there.
+
+### Bringing the measurements of a running server along
+
+A machine that ran Smokeping-ng as a server before it joined knows its hosts already. Since version @@VERSION@@ the
+satellite hands those measurements to its server, so the graphs of the place start with its history:
+
+- `spng satellite install` on a machine with a Smokeping-ng server writes the line `history = <data folder of that
+  server>` into the configuration of the satellite and says so. `--history off` leaves it out, `--history <folder>`
+  names another folder.
+- The running satellite hands the history over once for every check it gets from the server, as soon as you chose
+  hosts or folders for it on the page **Satellites**. Nothing is to be done by hand.
+- `spng satellite history` does the same on request and prints one line per check. `--dry-run` only counts. Use it
+  for a satellite that was installed before version @@VERSION@@, or after a run that stopped early:
+
+  ```sh
+  sudo spng satellite history --dry-run
+  sudo spng satellite history
+  ```
+
+Which history belongs to which check: a check of the satellite gets the measurements of the local check with the
+same address, the same kind and the same name (`Ping`, `TCP 22`, `HTTPS /health`). An address this machine never
+measured, or one that two local checks measure alike, is skipped and named.
+
+What the server takes: only measurements older than everything it has of a check. So the history never changes or
+doubles what the satellite measured for the server, a second run changes nothing, and a run that stopped early
+continues where it stopped. Rounds reach back as far as the server keeps rounds (`retention.raw_days`), condensed
+values as far as their level in `retention.rollups`, both at most `satellite.history_max_days`. The condensed value
+of the hour and day in which the satellite started holds the rounds the server has of it. Alarms hear nothing of
+older measurements. The local server keeps its own copy and goes on measuring for itself.
+
+The satellite reads the database of the local server without changing it. Both must run the same version of
+Smokeping-ng; otherwise the command names the versions and what to update. The account of the satellite needs the
+right to read the data folder, which it has when both services were installed with their defaults. An
+administrator of the central server switches the whole feature off with the setting `satellite.history`.
 
 ### As a service
 
@@ -81,6 +115,7 @@ same way.
 | `spng satellite install` | Installs and starts the service, as above. |
 | `spng satellite status` | Says whether the service is installed and running. |
 | `spng satellite check` | Checks the configuration, the server, the token, the clock and pings, one line each with the next step, and changes nothing. Without `--config`, `--server` and the environment it reads the configuration of the installed service (since version 0.53.0). Run it with administrator rights to test pings with the rights of the service. `--json` prints the same for other programs. |
+| `spng satellite history` | Hands the measurements a Smokeping-ng server on this machine took to the server of the satellite, for the hosts both measure (since version @@VERSION@@). `--dry-run` only counts, `--data-dir` names the data folder of the local server. See [Bringing the measurements of a running server along](#bringing-the-measurements-of-a-running-server-along). |
 | `spng satellite uninstall` | Stops and removes the service. The program file and the configuration stay; delete the configuration, it holds the token. |
 | `spng satellite run` | Runs the satellite in the foreground, for a test or a container. |
 
@@ -113,6 +148,7 @@ wins.
 | `allow` | `SPNG_SATELLITE_ALLOW` | `--allow` | Networks the satellite may measure, in CIDR notation and separated by commas, for example `192.0.2.0/24, 2001:db8::/32`. Empty allows what the server allows. |
 | `status` | `SPNG_SATELLITE_STATUS` | – | Optional. File the satellite writes its state to after every request and delivery: connected, checks, last contact, last delivery, waiting rounds, latest problem. It never holds the token. Empty writes none. |
 | `buffer` | `SPNG_SATELLITE_BUFFER` | – | File for the rounds that wait for the server, so that they survive a restart of the satellite. `spng satellite install` sets it to `buffer.jsonl` in the data folder, the container image to `/data/satellite-buffer.jsonl`, the OPNsense plugin to `/var/db/spng-agent/buffer.jsonl`. Empty keeps the rounds in memory only. |
+| `history` | `SPNG_SATELLITE_HISTORY` | `--history` | Data folder of a Smokeping-ng server on this machine. The satellite hands its measurements of the same hosts to the server once per check. `spng satellite install` sets it when it finds such a server; `off` or empty hands over nothing. |
 
 ## What the satellite measures
 
@@ -184,6 +220,8 @@ never called in raises no message.
 | `satellite.buffer_hours` | 24 | How long a satellite keeps rounds the server could not take. 0 to 168 h; 0 keeps none. |
 | `satellite.credentials_need_tls` | `on` | `on` hands checks with credentials only to satellites that reach the server over TLS. `off` hands them out over any connection. |
 | `satellite.max_clock_skew_seconds` | 30 | Largest difference between the clocks of satellite and server. 5 to 600 s. |
+| `satellite.history` | `on` | Whether satellites may hand over measurements their machine took before it joined. The server takes only measurements older than everything it has of a check. |
+| `satellite.history_max_days` | `3650` | How far back the server takes such measurements. Rounds also end at `retention.raw_days`, condensed values at the days of their level in `retention.rollups`. |
 | `satellite.local_config` | `auto` | Configuration file of a satellite installed on the machine of this server; when it exists, the page Satellites names the server this machine also measures for. `auto` is the usual place of `spng satellite install`, `off` looks nowhere. |
 | `satellite.download_url` | release page on GitHub | Where the setup commands download the program from. `{version}`, `{os}`, `{arch}` and `{format}` are filled in. Point it to a mirror for machines without access to GitHub. |
 | `satellite.image` | `ghcr.io/brightcolor/spng` | Container image of the Docker command, without a version. |
@@ -214,6 +252,8 @@ The satellite itself sends `Authorization: Bearer <token>`:
 | `GET /api/v1/agent/jobs` | The checks and traces of the satellite, its allowed networks, the intervals and `maxBatchBytes`, the largest delivery the server takes. |
 | `POST /api/v1/agent/results` | Delivers rounds: `{"version", "sentAt", "rounds": [{"checkId", "at", "sent", "rtts", "problem", "late"}]}`. The server drops rounds of other places and rounds that cannot be true (more packets than the check sends, more answers than packets, negative times, times in the future) and answers `{"accepted", "dropped"}`. |
 | `POST /api/v1/agent/traces` | Delivers the result of a trace. |
+| `GET /api/v1/agent/history` | Lists the checks of the satellite with the span of older measurements the server takes for each: `{"jobs": [{"id", "kind", "address", "label", "roundsFrom", "roundsBefore", "levels": [{"bucketSeconds", "from", "before"}]}], "maxBatchBytes"}`. Answers 403 while `satellite.history` is off. |
+| `POST /api/v1/agent/history` | Delivers older measurements of one check: `{"version", "checkId", "rounds": [{"at", "sent", "rtts"}], "rollups": [{"bucketSeconds", "points": [{"at", "sent", "loss", "median", "ranks"}]}]}`. The server keeps what lies inside the span, never replaces what it has and answers `{"rounds", "buckets", "dropped"}` with the numbers that were new and that lay outside. |
 
 Error codes: `agent_unauthorized` (401), `not_an_agent` (409, a token for the place Server), `clock_skew` (422).
 
