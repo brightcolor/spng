@@ -33,7 +33,7 @@ last contact, the version of the satellite, the number of checks it measures and
 
 ### Seeing what a satellite measures
 
-Since version @@VERSION@@ a host that a satellite measures carries a mark with a satellite icon: in the list of hosts,
+Since version 0.53.0 a host that a satellite measures carries a mark with a satellite icon: in the list of hosts,
 where pointing at it names the satellite, and next to the state in the header of its page, with the name. A folder
 carries the mark for the satellites of the hosts inside. The icon tells the state of the satellite:
 
@@ -80,7 +80,7 @@ same way.
 |---|---|
 | `spng satellite install` | Installs and starts the service, as above. |
 | `spng satellite status` | Says whether the service is installed and running. |
-| `spng satellite check` | Checks the configuration, the server, the token, the clock and pings, one line each with the next step, and changes nothing. Without `--config`, `--server` and the environment it reads the configuration of the installed service (since version @@VERSION@@). Run it with administrator rights to test pings with the rights of the service. `--json` prints the same for other programs. |
+| `spng satellite check` | Checks the configuration, the server, the token, the clock and pings, one line each with the next step, and changes nothing. Without `--config`, `--server` and the environment it reads the configuration of the installed service (since version 0.53.0). Run it with administrator rights to test pings with the rights of the service. `--json` prints the same for other programs. |
 | `spng satellite uninstall` | Stops and removes the service. The program file and the configuration stay; delete the configuration, it holds the token. |
 | `spng satellite run` | Runs the satellite in the foreground, for a test or a container. |
 
