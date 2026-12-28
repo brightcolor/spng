@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.54.0 (2026-12-28)
+
+- Hand the measurements of a running server to the server it joins as a satellite ([#180](https://github.com/brightcolor/spng/pull/180))
+
 ## 0.53.0 (2026-12-28)
 
 - Show which hosts a satellite measures and its state, and read the installed configuration in satellite check ([#179](https://github.com/brightcolor/spng/pull/179))

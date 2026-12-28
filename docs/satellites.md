@@ -57,7 +57,7 @@ hosts of the central server are chosen there.
 
 ### Bringing the measurements of a running server along
 
-A machine that ran Smokeping-ng as a server before it joined knows its hosts already. Since version @@VERSION@@ the
+A machine that ran Smokeping-ng as a server before it joined knows its hosts already. Since version 0.54.0 the
 satellite hands those measurements to its server, so the graphs of the place start with its history:
 
 - `spng satellite install` on a machine with a Smokeping-ng server writes the line `history = <data folder of that
@@ -66,7 +66,7 @@ satellite hands those measurements to its server, so the graphs of the place sta
 - The running satellite hands the history over once for every check it gets from the server, as soon as you chose
   hosts or folders for it on the page **Satellites**. Nothing is to be done by hand.
 - `spng satellite history` does the same on request and prints one line per check. `--dry-run` only counts. Use it
-  for a satellite that was installed before version @@VERSION@@, or after a run that stopped early:
+  for a satellite that was installed before version 0.54.0, or after a run that stopped early:
 
   ```sh
   sudo spng satellite history --dry-run
@@ -115,7 +115,7 @@ same way.
 | `spng satellite install` | Installs and starts the service, as above. |
 | `spng satellite status` | Says whether the service is installed and running. |
 | `spng satellite check` | Checks the configuration, the server, the token, the clock and pings, one line each with the next step, and changes nothing. Without `--config`, `--server` and the environment it reads the configuration of the installed service (since version 0.53.0). Run it with administrator rights to test pings with the rights of the service. `--json` prints the same for other programs. |
-| `spng satellite history` | Hands the measurements a Smokeping-ng server on this machine took to the server of the satellite, for the hosts both measure (since version @@VERSION@@). `--dry-run` only counts, `--data-dir` names the data folder of the local server. See [Bringing the measurements of a running server along](#bringing-the-measurements-of-a-running-server-along). |
+| `spng satellite history` | Hands the measurements a Smokeping-ng server on this machine took to the server of the satellite, for the hosts both measure (since version 0.54.0). `--dry-run` only counts, `--data-dir` names the data folder of the local server. See [Bringing the measurements of a running server along](#bringing-the-measurements-of-a-running-server-along). |
 | `spng satellite uninstall` | Stops and removes the service. The program file and the configuration stay; delete the configuration, it holds the token. |
 | `spng satellite run` | Runs the satellite in the foreground, for a test or a container. |
 
