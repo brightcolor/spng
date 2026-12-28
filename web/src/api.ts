@@ -90,6 +90,10 @@ export interface PathSelection {
 export interface PathState {
   pathId: number
   name: string
+  /** The kind of the place: the server (or one of its uplinks) or an agent, which is a satellite. Missing from an older server. */
+  kind?: 'server' | 'agent'
+  /** How the satellite of the place is doing; missing for the server and its uplinks. */
+  satellite?: 'connected' | 'offline' | 'waiting' | 'no_token'
   /** The row that holds the measurements of this path; for the path Server the check itself. */
   checkId: number
   enabled: boolean
@@ -143,6 +147,15 @@ export interface AgentSetup {
   downloads: Array<{ os: string; arch: string; command: string }>
 }
 export interface IssuedToken { path: Path; token: string; setup: AgentSetup }
+/** This machine also measures as a satellite for another server (setting satellite.local_config). */
+export interface ReportsTo {
+  /** The address the satellite of this machine delivers to; missing when the file could not be used. */
+  server?: string
+  /** The configuration file of that satellite. */
+  config: string
+  /** Why the file could not be used, with the next step. */
+  problem?: string
+}
 export interface PathGroup {
   id: number
   name: string
@@ -659,8 +672,8 @@ export const api = {
   deleteChannel: (id: number) => request<void>('DELETE', `${base}/notification-channels/${id}`),
   testChannel: (body: { id?: number; url?: string }) => request<TestResult>('POST', `${base}/notification-tests`, body),
   paths: async () => {
-    const r = await request<{ paths: Path[] | null; groups: PathGroup[] | null }>('GET', `${base}/paths`)
-    return { paths: r.paths ?? [], groups: (r.groups ?? []).map((g) => ({ ...g, members: g.members ?? [] })) }
+    const r = await request<{ paths: Path[] | null; groups: PathGroup[] | null; reportsTo?: ReportsTo }>('GET', `${base}/paths`)
+    return { paths: r.paths ?? [], groups: (r.groups ?? []).map((g) => ({ ...g, members: g.members ?? [] })), reportsTo: r.reportsTo }
   },
   createPath: (body: { name: string; sourceAddress?: string; kind?: 'server' | 'agent' }) => request<{ path: Path; token?: string; setup?: AgentSetup }>('POST', `${base}/paths`, body),
   patchPath: (id: number, body: { name?: string; sourceAddress?: string; allowCredentials?: boolean }) => request<{ path: Path }>('PATCH', `${base}/paths/${id}`, body),

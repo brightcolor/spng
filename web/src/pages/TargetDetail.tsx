@@ -30,6 +30,8 @@ import { FolderCard, HostTiles, OverviewRange, folderSummary, useOverviewRange }
 import { FolderGlyph, StateBadge, StateDot, toneOf } from '../components/Tree'
 import { detailOf, hostLabel, stateName, stateOfCheck, summarize } from '../status'
 import { childrenOf, pathOf, targetKey, targetPath, useApp } from '../state'
+import { satellitesBelow, satellitesOfHost } from '../satelliteMarks'
+import { SatelliteMark } from '../components/SatelliteMark'
 
 export function TargetDetail({ id }: { id: number }) {
   const app = useApp()
@@ -111,6 +113,7 @@ function FolderView({ target }: { target: Target }) {
   return (
     <Page wide>
       <PageHeader crumbs={<Crumbs target={target} />} title={target.name} mark={<FolderGlyph state={inside.state} ground="bg-background" />}
+        badge={<SatelliteMark names folder marks={satellitesBelow(app.targets, app.checks, target.id)} />}
         description={<>
           {tn(below.length, '{n} host in this folder and below', '{n} hosts in this folder and below', { n: below.length })}
           {inside.parts.map((p) => <span key={p.state}> · <span class={TONE_TEXT[toneOf(p.state)]}>{p.text}</span></span>)}
@@ -336,7 +339,7 @@ function HostView({ target }: { target: Target }) {
     <Page wide>
       <PageHeader crumbs={<Crumbs target={target} />} title={target.name}
         badge={
-          <span class="inline-flex" aria-label={hostLabel(summary, step)}><StateBadge state={summary.state} /></span>
+          <><span class="inline-flex" aria-label={hostLabel(summary, step)}><StateBadge state={summary.state} /></span><SatelliteMark names marks={satellitesOfHost(app.checks, target.id)} /></>
         }
         description={<>{summary.main && summary.state !== 'off' && summary.state !== 'ok' && <span class={TONE_TEXT[toneOf(summary.state)]}>{detailOf(summary.state, summary.main.row, step)} · </span>}{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? step }) : t('No active check')}</span></>}
         actions={<>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { api, type CheckTestResult, type IssuedToken, type Path, type PathGroup } from '../api'
+import { api, type CheckTestResult, type IssuedToken, type Path, type PathGroup, type ReportsTo } from '../api'
 import { SatelliteCard } from '../components/SatelliteCard'
 import { SatelliteExplainer } from '../components/SatelliteExplainer'
 import { Alert } from '../components/Alert'
@@ -224,11 +224,29 @@ function AddGroup({ paths, onClose, onAdded }: { paths: Path[]; onClose: () => v
   )
 }
 
+/** Says that the machine of this server also measures as a satellite for another server, and for which. */
+function ReportsToNotice({ to }: { to: ReportsTo }) {
+  if (!to.server) return <Alert kind="warning" error={to.problem} />
+  return (
+    <section aria-label={t('This machine as a satellite')} class="flex gap-3 rounded-xl border bg-card p-4 shadow-xs">
+      <span class="mt-0.5 inline-flex text-muted-foreground"><Icon name="satellite" class="size-4" /></span>
+      <div class="min-w-0 space-y-1">
+        <h2 class="font-semibold">{t('This machine also measures for another server')}</h2>
+        <p class="break-words text-muted-foreground">
+          {t('A satellite on this machine delivers to {server}. Its hosts and results are managed there; the hosts on this page and in the list are measured for this server alone.', { server: to.server })}
+        </p>
+        <p class="break-all text-xs text-muted-foreground">{t('Configuration: {file}', { file: to.config })}</p>
+      </div>
+    </section>
+  )
+}
+
 /** The page Satellites: the places that measure besides the server, its uplinks, and the groups of both. */
 export function Satellites() {
   const app = useApp()
   const [paths, setPaths] = useState<Path[] | null>(null)
   const [groups, setGroups] = useState<PathGroup[]>([])
+  const [reportsTo, setReportsTo] = useState<ReportsTo | undefined>(undefined)
   const [error, setError] = useState<unknown>(null)
   const [actionError, setActionError] = useState<unknown>(null)
   const [issued, setIssued] = useState<IssuedToken | null>(null)
@@ -239,6 +257,7 @@ export function Satellites() {
       const r = await api.paths()
       setPaths(r.paths)
       setGroups(r.groups)
+      setReportsTo(r.reportsTo)
       setError(null)
     } catch (e) { setError(e) }
   }, [])
@@ -266,6 +285,7 @@ export function Satellites() {
       <div class="space-y-8">
         <Alert error={error} />
         <Alert error={actionError} />
+        {reportsTo && <ReportsToNotice to={reportsTo} />}
         {paths && <SatelliteExplainer open={satellites.length === 0} />}
         <section aria-labelledby="satellites">
           <SectionTitle id="satellites">{t('Satellites')}</SectionTitle>

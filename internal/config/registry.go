@@ -435,6 +435,10 @@ func baseRegistry() []Setting {
 			Help: "How far the clock of a satellite may differ from the server. Rounds of a satellite beyond it are refused, and the page Satellites shows why.",
 		},
 		{
+			Key: "satellite.local_config", Default: "auto", Kind: KindString,
+			Help: "Configuration file of a satellite installed on the machine of this server. When it exists, the page Satellites says which server this machine also measures for. auto looks at the usual place of spng satellite install, off looks nowhere, anything else is the path of the file.",
+		},
+		{
 			Key: "satellite.max_problem_characters", Default: "500", Kind: KindInt, Min: bound(100), Max: bound(4000),
 			Help: "Characters the server keeps of the reason a satellite gives for a lost or missing round; the rest is cut off.",
 		},

@@ -10,6 +10,8 @@ import { cn } from '../ui/Button'
 import { Dot, TONE_TEXT, type Tone } from '../ui/Controls'
 import { inputClass } from '../ui/Feedback'
 import { Disclosure } from '../ui/Disclosure'
+import { satellitesBelow, satellitesOfHost } from '../satelliteMarks'
+import { SatelliteMark } from './SatelliteMark'
 
 /** The tone of the interface for a state of a host. */
 export function toneOf(s: HostState): Tone {
@@ -77,6 +79,7 @@ export function StateLegend() {
     <Disclosure title={t('What the colors mean')} class="mx-3 mt-2 text-xs text-muted-foreground">
       <ul class="mt-1 space-y-1.5 px-2 pb-2">
         {LEGEND_STATES.map((s) => <li key={s} class="flex gap-2"><span class="flex w-[18px] shrink-0 justify-center"><StateDot state={s} /></span><span class="-mt-1"><strong class="font-medium text-foreground">{stateName(s)}</strong> {stateHelp(s)}</span></li>)}
+        <li class="flex gap-2"><span class="flex w-[18px] shrink-0 justify-center" aria-hidden="true"><Icon name="satellite" class="size-3.5" /></span><span class="-mt-1"><strong class="font-medium text-foreground">{t('Satellite')}</strong> {t('A satellite measures this host from another place. A stroke through the mark means the satellite is silent, so a gap there says nothing about the host')}</span></li>
         <li class="flex gap-2"><span class="flex w-[18px] shrink-0 justify-center" aria-hidden="true"><Icon name="folder-fill" /></span><span class="-mt-1"><strong class="font-medium text-foreground">{t('Folder')}</strong> {t('Its mark shows the worst state of the hosts inside')}</span></li>
       </ul>
     </Disclosure>
@@ -156,7 +159,17 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
       if (x.kind === 'folder') for (const c of inside(x.id)) keep.add(c.id)
     }
   }
-  const marker = (id: number) => alarming.has(id) && <span class="ml-auto inline-flex text-bad" role="img" aria-label={t('Alarm active')}><Icon name="alarms" class="size-3.5" /></span>
+  // The marks at the end of a row: who measures from elsewhere, then an active alarm.
+  const marker = (x: Target) => {
+    const sats = x.kind === 'folder' ? satellitesBelow(targets, checks, x.id) : satellitesOfHost(checks, x.id)
+    if (sats.length === 0 && !alarming.has(x.id)) return null
+    return (
+      <span class="ml-auto inline-flex shrink-0 items-center gap-1">
+        <SatelliteMark marks={sats} folder={x.kind === 'folder'} />
+        {alarming.has(x.id) && <span class="inline-flex text-bad" role="img" aria-label={t('Alarm active')}><Icon name="alarms" class="size-3.5" /></span>}
+      </span>
+    )
+  }
 
   // Folder names are set stronger than host names, so the two read apart even without their marks.
   const rowClass = (x: Target, on: boolean) => cn(
@@ -204,7 +217,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
                     class={rowClass(x, selected === x.id)} aria-current={selected === x.id ? 'page' : undefined} title={x.name} {...dnd(x)}>
                     <FolderGlyph state={state} />
                     <span class="truncate">{x.name}</span>
-                    {marker(x.id)}
+                    {marker(x)}
                   </a>
                   <span class="w-6 shrink-0 text-right text-[11px] text-muted-foreground num" aria-hidden="true">{hosts.length}</span>
                 </div>
@@ -220,7 +233,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
                 aria-current={selected === x.id ? 'page' : undefined} title={`${x.name} · ${label}`}>
                 <span class="flex w-[18px] shrink-0 justify-center"><StateDot state={summary.state} label={label} /></span>
                 <span class="truncate">{x.name}</span>
-                {marker(x.id)}
+                {marker(x)}
               </a>
             </li>
           )

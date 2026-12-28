@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -207,5 +209,89 @@ func TestTheCredentialSwitchIsSavedAtThePath(t *testing.T) {
 func TestTheLargestDeliveryOfAnAgentFitsARequest(t *testing.T) {
 	if agenthub.DefaultMaxBatchBytes > maxBodyBytes {
 		t.Errorf("satellites deliver up to %d bytes, the API reads %d", agenthub.DefaultMaxBatchBytes, maxBodyBytes)
+	}
+}
+
+func TestStatesNameTheKindOfAPlaceAndTheStateOfItsSatellite(t *testing.T) {
+	h := newAgentHarness(t)
+	token, path, _ := h.agentWithCheck()
+	state := func(id int64) (string, string) {
+		for _, v := range h.viewsOf(1) {
+			for _, p := range v["paths"].([]any) {
+				st := p.(map[string]any)
+				if num(st["pathId"]) == id {
+					kind, _ := st["kind"].(string)
+					sat, _ := st["satellite"].(string)
+					return kind, sat
+				}
+			}
+		}
+		return "no state", ""
+	}
+	if kind, sat := state(1); kind != "server" || sat != "" {
+		t.Errorf("place Server = %q %q, want server without a satellite state", kind, sat)
+	}
+	if kind, sat := state(path); kind != "agent" || sat != "waiting" {
+		t.Errorf("before contact = %q %q, want agent waiting", kind, sat)
+	}
+	h.agentCall("GET", "/api/v1/agent/jobs", token, nil)
+	if _, sat := state(path); sat != "connected" {
+		t.Errorf("after contact = %q, want connected", sat)
+	}
+	if err := h.st.SetAgentOffline(context.Background(), path, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, sat := state(path); sat != "offline" {
+		t.Errorf("after the watch marked it = %q, want offline", sat)
+	}
+	if resp, _ := h.call("DELETE", "/api/v1/paths/"+itoa(path)+"/token", nil); resp.StatusCode != 204 {
+		t.Fatalf("revoke = %d", resp.StatusCode)
+	}
+	if _, sat := state(path); sat != "no_token" {
+		t.Errorf("without a token = %q, want no_token", sat)
+	}
+}
+
+func withInstalledSatelliteConfig(t *testing.T, path string) {
+	t.Helper()
+	old := installedSatelliteConfig
+	installedSatelliteConfig = func() string { return path }
+	t.Cleanup(func() { installedSatelliteConfig = old })
+}
+
+func TestThePlacesSayWhichServerThisMachineAlsoMeasuresFor(t *testing.T) {
+	dir := t.TempDir()
+	usual := filepath.Join(dir, "satellite.conf")
+	withInstalledSatelliteConfig(t, usual)
+	h := newAgentHarness(t)
+	reports := func() map[string]any {
+		_, out := h.call("GET", "/api/v1/paths", nil)
+		to, _ := out["reportsTo"].(map[string]any)
+		return to
+	}
+	if to := reports(); to != nil {
+		t.Fatalf("without a satellite on the machine: %v, want nothing", to)
+	}
+	if err := os.WriteFile(usual, []byte("# written by spng satellite install\nserver = https://central.example.org\ntoken = spng_secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	to := reports()
+	if to["server"] != "https://central.example.org" || to["config"] != usual {
+		t.Errorf("reportsTo = %v, want the server of the file", to)
+	}
+	if raw, _ := json.Marshal(to); strings.Contains(string(raw), "spng_secret") {
+		t.Errorf("the answer carries the token: %s", raw)
+	}
+	other := filepath.Join(dir, "other.conf")
+	if err := os.WriteFile(other, []byte("token = spng_secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.call("PUT", "/api/v1/settings/satellite.local_config", map[string]any{"value": other})
+	if to := reports(); to["server"] != nil || !strings.Contains(to["problem"].(string), "names no server") {
+		t.Errorf("a file of the setting without a server = %v, want the problem and the next step", to)
+	}
+	h.call("PUT", "/api/v1/settings/satellite.local_config", map[string]any{"value": "off"})
+	if to := reports(); to != nil {
+		t.Errorf("switched off: %v, want nothing", to)
 	}
 }

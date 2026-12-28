@@ -31,6 +31,30 @@ its own choice of places keeps it.
 The card shows **Not connected yet** until the satellite asks for its checks for the first time. After that it shows the
 last contact, the version of the satellite, the number of checks it measures and its latest problem.
 
+### Seeing what a satellite measures
+
+Since version @@VERSION@@ a host that a satellite measures carries a mark with a satellite icon: in the list of hosts,
+where pointing at it names the satellite, and next to the state in the header of its page, with the name. A folder
+carries the mark for the satellites of the hosts inside. The icon tells the state of the satellite:
+
+| Icon | State |
+|---|---|
+| Sender with waves | The satellite is connected and delivers. |
+| Sender with dotted outer waves | The satellite never called in yet. |
+| Sender with a stroke through it, in the warning colour | The satellite is offline or has no token. A gap in its graphs says nothing about the host. |
+
+With several satellites the mark shows the state that needs a look most and its text lists each one. A host that only
+the server and its uplinks measure has no mark.
+
+### A server that is a satellite itself
+
+A machine can run both: the server with its own hosts, and a satellite that measures for another server
+(`spng satellite install` next to the server). The page **Satellites** of such a server then says which server the
+machine also measures for. It reads the address from the configuration file of the satellite, which the setting
+`satellite.local_config` names: `auto` (the default) is the usual place of `spng satellite install`, `off` looks
+nowhere, anything else is the path of the file. The token never leaves the file. The two measure independently: the
+hosts of the central server are chosen there, and the measurements this server made before stay on this server.
+
 ### As a service
 
 The commands of the page download the release file for the system, unpack the program and run the install command.
@@ -160,6 +184,7 @@ never called in raises no message.
 | `satellite.buffer_hours` | 24 | How long a satellite keeps rounds the server could not take. 0 to 168 h; 0 keeps none. |
 | `satellite.credentials_need_tls` | `on` | `on` hands checks with credentials only to satellites that reach the server over TLS. `off` hands them out over any connection. |
 | `satellite.max_clock_skew_seconds` | 30 | Largest difference between the clocks of satellite and server. 5 to 600 s. |
+| `satellite.local_config` | `auto` | Configuration file of a satellite installed on the machine of this server; when it exists, the page Satellites names the server this machine also measures for. `auto` is the usual place of `spng satellite install`, `off` looks nowhere. |
 | `satellite.download_url` | release page on GitHub | Where the setup commands download the program from. `{version}`, `{os}`, `{arch}` and `{format}` are filled in. Point it to a mirror for machines without access to GitHub. |
 | `satellite.image` | `ghcr.io/brightcolor/spng` | Container image of the Docker command, without a version. |
 
@@ -176,6 +201,8 @@ older words `path` and `agent`, so programs written against them keep working:
 | `PATCH /api/v1/paths/{id}` | Also takes `allowCredentials`. |
 | `POST /api/v1/paths/{id}/token` | Issues a new token; answers like adding. |
 | `DELETE /api/v1/paths/{id}/token` | Revokes the token. |
+
+`GET /api/v1/paths` carries `reportsTo` (`server`, `config`, `problem`) when the machine of the server is a satellite of another server. Every place of a check in `GET /api/v1/targets` carries `kind` (`server` or `agent`) and, for a satellite, `satellite`: `connected`, `offline`, `waiting` or `no_token`.
 
 A satellite in `GET /api/v1/paths` also carries `hasToken`, `allowCredentials`, `lastSeen`, `agentVersion`,
 `agentProblem` and `offline`.

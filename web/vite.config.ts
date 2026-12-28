@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import preact from '@preact/preset-vite'
 import tailwindcss from '@tailwindcss/vite'
-import { TEST_TIMEOUT_MS } from './test-limits'
+import { TEST_TIMEOUT_MS } from './test-limits.ts'
 
 // The Go server serves web/dist; during development Vite proxies the API to a running spng.
 export default defineConfig({
