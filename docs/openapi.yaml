@@ -834,6 +834,23 @@ paths:
       responses:
         "2XX": {description: Done}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/agent/history:
+    get:
+      operationId: agentHistoryPlan
+      tags: [Agents]
+      summary: "The span of older measurements the server takes for each check of an agent"
+      security: [{agentToken: []}]
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: agentHistory
+      tags: [Agents]
+      summary: "Deliver measurements the machine of an agent took before it joined"
+      security: [{agentToken: []}]
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/path-groups:
     get:
       operationId: listPathGroups

@@ -30,7 +30,7 @@ const agentStopWait = 15 * time.Second
 const agentBufferFile = "buffer.jsonl"
 
 func init() {
-	commands["satellite"] = command{summary: "measure from this machine for a Smokeping-ng server (run, install, uninstall, status, check)", run: agentCommand}
+	commands["satellite"] = command{summary: "measure from this machine for a Smokeping-ng server (run, install, uninstall, status, check, history)", run: agentCommand}
 	// The satellite was called agent: services, scripts and notes that run `spng agent` keep working.
 	commands["agent"] = command{run: agentCommand, hidden: true}
 }
@@ -41,6 +41,7 @@ var agentCommands = map[string]command{
 	"uninstall": {summary: "remove the service of the satellite (program file and configuration stay)", run: agentUninstall},
 	"status":    {summary: "show whether the service of the satellite is installed and running", run: agentStatus},
 	"check":     {summary: "check the server, the token, the clock and pings, without changing anything", run: agentCheck},
+	"history":   {summary: "hand the measurements a Smokeping-ng server on this machine took to the server of the satellite", run: agentHistory},
 }
 
 func agentCommand(ctx context.Context, args []string, out io.Writer) int {
@@ -88,6 +89,7 @@ func agentFlags(fs *flag.FlagSet) (*agent.Config, *string) {
 	var allow string
 	fs.StringVar(&c.Server, "server", "", "address of the Smokeping-ng server, for example https://spng.example.org")
 	fs.StringVar(&c.Token, "token", "", "token of the satellite from the page Satellites of the server")
+	fs.StringVar(&c.History, "history", "", "data folder of a Smokeping-ng server on this machine whose measurements of the same hosts the satellite hands to its server; off hands over nothing")
 	fs.StringVar(&allow, "allow", "", "networks this satellite may measure, in CIDR notation and separated by commas; empty allows what the server allows")
 	return &c, &allow
 }
@@ -164,6 +166,9 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	if cfg.Buffer != "" {
 		runner.SetBufferFile(cfg.Buffer)
 	}
+	if cfg.History != "" {
+		runner.SetHistory(historyHand(client, cfg.History))
+	}
 	if !strings.HasPrefix(strings.ToLower(cfg.Server), "https://") {
 		slog.Warn("This satellite reaches the server over plain http. The server keeps checks with credentials from it while its setting satellite.credentials_need_tls is on; use an https address of the server to run them.", "server", cfg.Server)
 	}
@@ -221,6 +226,14 @@ func agentInstall(ctx context.Context, args []string, out io.Writer) int {
 		fmt.Fprintln(out, "On FreeBSD the service runs as root, because only root may send pings there.")
 	}
 	cfg.Buffer = o.InDataDir(agentBufferFile)
+	// A machine that runs a Smokeping-ng server already knows the hosts: the satellite hands its measurements over.
+	// An explicit --history, also off, wins.
+	if dir := localServerData(); flags.History == "" && dir != "" {
+		cfg.History = dir
+	}
+	if cfg.History != "" {
+		fmt.Fprintf(out, "History: this machine runs a Smokeping-ng server (%s). For hosts the satellite measures with the same address and check, it hands the measurements taken so far to %s once. Install with --history off to keep them here only.\n", cfg.History, cfg.Server)
+	}
 	o.AgentConfig = cfg.Content()
 	steps, err := svc.InstallPlan(*o)
 	if err != nil {

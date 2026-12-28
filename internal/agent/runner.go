@@ -47,6 +47,10 @@ type Runner struct {
 	limit   *probe.Limiter // the budget of every address, with the limits of the server
 	jobs    map[int64]*running
 	problem string
+	// history hands the older measurements of this machine to the server for checks the satellite sees for the
+	// first time; nil hands over nothing. known holds the checks it was asked for.
+	history func(ctx context.Context, only map[int64]bool)
+	known   map[int64]bool
 
 	statusPath   string
 	statusErr    string
@@ -61,6 +65,12 @@ func NewRunner(srv Server, probes map[string]probe.Probe, tracer trace.Tracer, l
 	return &Runner{srv: srv, probes: probes, tracer: tracer, local: local, clock: clock, version: version, log: slog.Default(),
 		poll: 15 * time.Second, push: 10 * time.Second, keep: 24 * time.Hour, most: agenthub.DefaultMaxBatchBytes, jobs: map[int64]*running{},
 		limit: probe.NewLimiter(clock.Now)}
+}
+
+// SetHistory sets what hands the older measurements of this machine to the server. The runner calls it once for
+// every check it sees for the first time, with the checks that are new. Call it before Run.
+func (r *Runner) SetHistory(hand func(ctx context.Context, only map[int64]bool)) {
+	r.history, r.known = hand, map[int64]bool{}
 }
 
 // Problem returns the latest reason the agent could not reach or use the server; empty when all is well.
@@ -169,6 +179,12 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 			delete(r.jobs, id)
 		}
 	}
+	fresh := map[int64]bool{}
+	for id := range want {
+		if r.history != nil && !r.known[id] {
+			r.known[id], fresh[id] = true, true
+		}
+	}
 	for id, j := range want {
 		if _, ok := r.jobs[id]; ok || j.StepSeconds <= 0 {
 			continue
@@ -181,9 +197,17 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 			r.loop(jctx, j)
 		}()
 	}
+	history := r.history
 	r.mu.Unlock()
 	if gerr != nil {
 		r.log.Error("The allowed networks of the server cannot be read; the checks keep the previous list.", "problem", gerr.Error())
+	}
+	if len(fresh) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			history(ctx, fresh)
+		}()
 	}
 	for _, tj := range jobs.Traces {
 		wg.Add(1)

@@ -18,6 +18,8 @@ type AgentHub interface {
 	Jobs(ctx context.Context, p store.Path, version string, secure bool) (agenthub.Jobs, error)
 	Accept(ctx context.Context, p store.Path, b agenthub.Batch) (agenthub.Accepted, error)
 	AcceptTrace(path int64, r agenthub.TraceResult) bool
+	HistoryPlan(ctx context.Context, p store.Path) (agenthub.HistoryPlan, error)
+	AcceptHistory(ctx context.Context, p store.Path, b agenthub.HistoryBatch) (agenthub.HistoryAccepted, error)
 	LastError(id int64) (string, bool)
 	Notice(id int64) string
 }
@@ -69,6 +71,31 @@ func (s *server) agentResults(w http.ResponseWriter, r *http.Request, p store.Pa
 		b.Version = agentVersion(r)
 	}
 	res, err := s.Agents.Accept(r.Context(), p, b)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// agentHistoryPlan tells a satellite which older measurements the server takes for each of its checks.
+func (s *server) agentHistoryPlan(w http.ResponseWriter, r *http.Request, p store.Path) {
+	plan, err := s.Agents.HistoryPlan(r.Context(), p)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// agentHistory takes measurements the machine of a satellite took before it joined.
+func (s *server) agentHistory(w http.ResponseWriter, r *http.Request, p store.Path) {
+	var b agenthub.HistoryBatch
+	if err := decodeLenient(w, r, &b); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	res, err := s.Agents.AcceptHistory(r.Context(), p, b)
 	if err != nil {
 		writeError(w, r, err)
 		return

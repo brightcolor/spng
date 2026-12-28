@@ -13,6 +13,8 @@ import (
 type recSystem struct {
 	privileged bool
 	calls      []string
+	// agentConfig is the configuration file of the satellite the last service call carried.
+	agentConfig string
 }
 
 func (r *recSystem) IsPrivileged() bool        { return r.privileged }
@@ -34,6 +36,7 @@ func (r *recSystem) WriteFile(p string, _ []byte, _ os.FileMode) error {
 }
 func (r *recSystem) Service(a string, o svc.Options) error {
 	r.calls = append(r.calls, "service "+a+" "+o.Name)
+	r.agentConfig = o.AgentConfig
 	return nil
 }
 func (r *recSystem) ServiceStatus(svc.Options) (string, error) { return "running", nil }
